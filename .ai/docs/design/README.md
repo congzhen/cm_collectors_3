@@ -10,6 +10,8 @@
 
 ## 当前状态
 
+- [用户、角色、访客与 TVBox 访问控制](user-access.md)：可关闭的用户系统、按库授权、个人数据隔离、管理员恢复及独立订阅。
+
 - [批量导入稳定性与自动备份协调](import-stability.md)：图片和探测限制、准确进度、批次租约与延后自动备份。
 
 - [静默检查与应用自更新](software-update.md)：浏览器提醒策略、GitHub 校验下载、Windows/Linux 安装及 Docker 持久化迁移。

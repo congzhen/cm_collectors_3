@@ -79,5 +79,13 @@
     "tracked": "正文、脚本、来源清单、功能映射、维护记录及最终PDF",
     "new_clone": "恢复本机素材副本或重新生成和截图后再构建"
   },
-  "latest_update": "update-20261105.json"
+  "latest_update": "update-20261105.json",
+  "account_system_validation": "accounts-validation.md",
+  "accounts_admin_validation_20261118": {
+    "report": "accounts-validation.md",
+    "checks": 69,
+    "failures": 0,
+    "runtime_restored": true,
+    "pdf_updated": false
+  }
 }

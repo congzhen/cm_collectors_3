@@ -1595,5 +1595,13 @@
       },
       "verification": "source-reviewed"
     }
-  ]
+  ],
+  "account_system_validation": "accounts-validation.md",
+  "accounts_admin_validation_20261118": {
+    "report": "accounts-validation.md",
+    "checks": 69,
+    "failures": 0,
+    "runtime_restored": true,
+    "pdf_updated": false
+  }
 }

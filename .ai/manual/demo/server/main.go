@@ -3,6 +3,9 @@
 package main
 
 import (
+ "bufio"
+ "cm_collectors_server/access"
+ "fmt"
  "cm_collectors_server/config"
  "cm_collectors_server/core"
  "cm_collectors_server/models"
@@ -41,6 +44,14 @@ func main() {
  }
  if conf.Sqlite3.Path == "" || len(conf.ServerFileManagement.RootPath)==0 { log.Fatal("explicit manual database and media root required") }
  for _, p := range conf.ServerFileManagement.RootPath { if p=="" || !within(p) { log.Fatal("manual file manager cannot expose outside paths") } }
+ if len(os.Args)>1 && os.Args[1]=="--reset-admin-password" {
+  core.Init()
+  if err:=models.DB_Init(core.DBS());err!=nil{log.Fatal(err)}
+  input,err:=bufio.NewReader(os.Stdin).ReadString('\n');if err!=nil{log.Fatal(err)}
+  if err:=access.ResetInitialAdministrator(core.DBS(),strings.TrimRight(input,"\r\n"));err!=nil{log.Fatal(err)}
+  fmt.Println("Isolated administrator password reset completed")
+  return
+ }
  listener, err := net.Listen("tcp", "127.0.0.1:18345")
  if err != nil { log.Fatal(err) } // Never kills an existing service.
  core.Init()

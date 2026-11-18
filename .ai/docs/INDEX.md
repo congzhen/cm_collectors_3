@@ -10,6 +10,8 @@
 
 ## Design
 
+- [用户、角色、访客与 TVBox 访问控制](design/user-access.md)：默认兼容模式、角色授权、数据保留、密码恢复及独立订阅。
+
 - [大屏移动设备播放器](design/tablet-player.md)：后台控制桌面播放页与弹窗的播放器，支持 PC 全屏触控唤出控制条。
 - [设计文档目录](design/README.md)：用于沉淀功能设计、技术方案和重要决策。
 - [Gfriends 演员头像库设计](design/performer-avatar-library.md)：独立头像数据文件、匹配策略、单人和批量更新流程。
