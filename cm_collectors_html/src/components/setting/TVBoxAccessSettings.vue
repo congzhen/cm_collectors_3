@@ -11,6 +11,7 @@
       <p>公开访问全部文件库，关闭后不影响独立订阅。</p>
 
       <el-input :model-value="defaultURL" aria-label="TVBox 默认地址" readonly><template #append><el-button @click="copy(defaultURL)">复制</el-button></template></el-input>
+      <el-text v-if="localAddressHint" class="local-address-hint" type="warning" size="small">{{ localAddressHint }}</el-text>
       <p v-if="!management.defaultTVEnabled">默认地址已停用，可启用此地址或使用带密钥的订阅地址。</p>
       <template v-if="showAddresses"><h4>订阅地址</h4>
       <p v-if="!management.subscriptions.length">暂无订阅，可在 TVBox → 订阅管理中新增。</p>
@@ -27,7 +28,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { appDataServer } from '@/server/app.server'
-import { tvboxBaseURL, tvboxSubscriptionURL } from '@/common/tvbox'
+import { tvboxBaseURL, tvboxSubscriptionURL, tvboxLocalAddressHint } from '@/common/tvbox'
 import { accountRequest } from '@/common/accounts'
 defineProps<{showAddresses?:boolean;embedded?:boolean}>()
 const emit=defineEmits<{changed:[boolean]}>()
@@ -35,6 +36,7 @@ const enabled=ref(false),loading=ref(true),saving=ref(false),error=ref('')
 const savingDefault=ref(false)
 const management=ref<{defaultTVEnabled:boolean;serverPort?:number;settings:{tvManaged:boolean};subscriptions:{id:string;name:string;disabled:boolean;token?:string}[]}>()
 const defaultURL=computed(()=>tvboxBaseURL(management.value?.serverPort))
+const localAddressHint=tvboxLocalAddressHint()
 const subscriptionURL=(token:string)=>tvboxSubscriptionURL(token,management.value?.serverPort)
 async function copy(value:string) { try { await navigator.clipboard.writeText(value); ElMessage.success('已复制') } catch { ElMessage.info('请选中地址手动复制') } }
 async function load() {
@@ -71,6 +73,7 @@ onMounted(load)
 .tvbox-access:not(.embedded) { border:1px solid var(--el-border-color-lighter); border-radius:10px; background:var(--el-bg-color); }
 .tvbox-access:not(.embedded) .tvbox-switch { border:0; border-bottom:1px solid var(--el-border-color-extra-light); border-radius:0; }
 .tvbox-addresses :deep(.el-input) { max-width:920px; }
+.local-address-hint { display:block; max-width:920px; margin-top:6px; line-height:1.6; }
 .default-heading { display:flex; flex-wrap:wrap; align-items:center; gap:16px; }
 .tvbox-access { flex-shrink:0; min-width:0; width:100%; box-sizing:border-box; }
 .tvbox-switch > .el-switch { flex-shrink:0; }

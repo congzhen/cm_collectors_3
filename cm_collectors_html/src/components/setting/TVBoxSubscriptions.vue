@@ -15,6 +15,7 @@
       <el-table-column label="状态" width="90"><template #default="{ row }"><el-tag :type="row.disabled ? 'info' : 'success'" effect="light">{{ row.disabled ? '停用' : '启用' }}</el-tag></template></el-table-column>
       <el-table-column label="操作" width="220" align="right"><template #default="{ row }"><el-button link type="primary" @click="editSubscription(row)">编辑</el-button><el-button link @click="resetSubscription(row)">重置地址</el-button><el-button link type="danger" @click="remove('subscriptions', row.id)">删除</el-button></template></el-table-column>
     </el-table>
+    <el-text v-if="localAddressHint" class="local-address-hint" type="warning" size="small">{{ localAddressHint }}</el-text>
     <el-dialog v-model="dialog" title="TVBox 订阅" width="min(520px, 94vw)" append-to-body destroy-on-close>
       <el-form label-position="top">
         <el-form-item label="名称"><el-input v-model="form.name" maxlength="80" /></el-form-item>
@@ -30,7 +31,7 @@
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Plus, Refresh, CopyDocument } from '@element-plus/icons-vue'
-import { tvboxSubscriptionURL } from '@/common/tvbox'
+import { tvboxSubscriptionURL, tvboxLocalAddressHint } from '@/common/tvbox'
 import { accountRequest } from '@/common/accounts'
 import { filesBasesStoreData } from '@/storeData/filesBases.storeData'
 interface Subscription { id:string; name:string; libraries:string[]; disabled:boolean; token?:string }
@@ -42,12 +43,14 @@ function editSubscription(row?:Subscription) { Object.assign(form,{id:'',name:''
 async function saveEntry() { busy.value=true; dialogError.value=''; try { const r=await accountRequest<{token?:string}>('/accounts/subscriptions','POST',form); ElMessage.success('订阅地址已更新'); dialog.value=false; await load() } catch(e) { dialogError.value=(e as Error).message } finally { busy.value=false } }
 async function resetSubscription(row: Subscription) { try { await ElMessageBox.confirm('重置后旧地址立即失效，使用此地址的设备都需要更新。', '重置订阅地址'); const r = await accountRequest<{token: string}>('/accounts/subscriptions', 'POST', { ...row, reset:true }); ElMessage.success('订阅地址已更新'); await load() } catch (e) { if (e instanceof Error) ElMessage.error(e.message) } }
 const address=(token:string)=>tvboxSubscriptionURL(token,data.value?.serverPort)
+const localAddressHint=tvboxLocalAddressHint()
 async function copyURL(token:string) { try { await navigator.clipboard.writeText(address(token)); ElMessage.success('已复制') } catch { ElMessage.info('请选中地址手动复制') } }
 async function remove(_type:string,id:string) { try { await ElMessageBox.confirm('删除后该订阅地址立即失效，确认删除？','删除订阅'); await accountRequest(`/accounts/subscriptions/${id}`,'DELETE');  await load() } catch(e) { if(e instanceof Error) ElMessage.error(e.message) } }
 onMounted(load)
 </script>
 <style scoped>
 .subscriptions { padding:20px 0; min-width:0; }
+.local-address-hint { display:block; margin-top:6px; line-height:1.6; }
 .subscription-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:18px; }
 h2 { margin:0; font-size:17px; font-weight:600; display:flex; align-items:center; gap:8px; }
 .count { padding:1px 7px; border-radius:5px; background:var(--el-fill-color); color:var(--el-text-color-secondary); font-size:12px; }
