@@ -2,6 +2,8 @@ import { getFileNameFromPath } from "@/assets/path";
 import { getPlayVideoURL } from "@/common/play";
 import type { T_VideoPlayMode } from "@/dataType/app.dataType";
 import { resourcesDramaSeriesServer } from "@/server/resource.server";
+import { accountRequest, accountState } from '@/common/accounts';
+import { ElMessage } from 'element-plus';
 
 export const playCloudPluginDownloadUrl = window.location.origin + '/video_caller.zip';
 
@@ -18,8 +20,12 @@ export const playCloud = async (dramaSeriesId: string, mode: T_VideoPlayMode) =>
   const serverAddress = window.location.origin;
   const path = getPlayVideoURL(dramaSeriesId, mode, fileName);
   // 创建云播放协议链接
-  const url = `cmcollectorsvideoplay://${serverAddress}${path}?playCloud=true`;
-  console.log('尝试打开云播放协议链接:', url);
+  const query = new URLSearchParams({ playCloud: 'true' });
+  if (accountState.enabled) {
+    try { query.set('mediaKey', await accountRequest<string>(`/auth/media/${encodeURIComponent(dramaSeriesId)}`, 'POST', {})); }
+    catch (e) { ElMessage.error((e as Error).message); return; }
+  }
+  const url = `cmcollectorsvideoplay://${serverAddress}${path}?${query}`;
 
   try {
     // 检查是否有访问父窗口的权限（即是否在 iframe 中）

@@ -14,8 +14,8 @@
             <el-form-item label="软件logo名称">
               <el-input class="name-control" v-model="formData.logoName" />
             </el-form-item>
-            <el-form-item label="主题">
-              <el-select class="compact-control" v-model="formData.theme" @change="themeChangeHandle">
+            <el-form-item label="默认主题">
+              <el-select class="compact-control" v-model="formData.theme">
                 <el-option label="暗黑" value="default" />
                 <el-option label="明亮" value="bright" />
               </el-select>
@@ -112,26 +112,22 @@
             </el-form-item>
           </div>
         </section>
-        <section class="settings-card" aria-label="TV Box 与云播">
+        <section class="settings-card" aria-label="TVBox 设置">
+          <div class="card-heading">
+            <el-icon class="card-icon"><Connection /></el-icon>
+            <div><h3>TVBox</h3><p>管理电视端访问开关和订阅地址。</p></div>
+          </div>
+          <div class="settings-fields"><TVBoxAccessSettings embedded show-addresses @changed="formData.tvBoxEnabled = $event" /></div>
+        </section>
+        <section class="settings-card" aria-label="云播设置">
           <div class="card-heading">
             <el-icon class="card-icon"><Connection /></el-icon>
             <div>
-              <h3>TV Box 与云播</h3>
-              <p>配置电视端访问和云播播放偏好。</p>
+              <h3>云播设置</h3>
+              <p>配置云播播放偏好。</p>
             </div>
           </div>
           <div class="settings-fields">
-            <el-form-item label="TV Box 地址">
-              <div>
-                <p>[域名]或[IP:端口号]/api/tvbox/home</p>
-                <el-text class="field-help" type="info" size="small">
-                  例如: http://192.168.1.51:12345/api/tvbox/home
-                </el-text>
-              </div>
-            </el-form-item>
-            <el-form-item class="switch-row" label="TV Box 开启">
-              <el-switch v-model="formData.tvBoxEnabled" />
-            </el-form-item>
             <el-form-item class="switch-row" label="关闭云播功能">
               <el-switch v-model="formData.closePlayCloud" />
               <p class="row-help">云播插件下载地址：<a @click="playCloudPluginDownload">{{ playCloudPluginDownloadUrl }}</a></p>
@@ -258,6 +254,7 @@
   </serverFileManagementDialog>
 </template>
 <script lang="ts" setup>
+import TVBoxAccessSettings from '../TVBoxAccessSettings.vue'
 import selectPlayVideoFormats from '@/components/com/form/selectPlayVideoFormats.vue';
 import selectPlayAudioFormats from '@/components/com/form/selectPlayAudioFormats.vue';
 import selectServerFileManagementRootPath from '@/components/com/form/selectServerFileManagementRootPath.vue';
@@ -274,14 +271,11 @@ import { homeModeOptions } from '@/common/homeMode'
 import { appStoreData } from '@/storeData/app.storeData'
 import { normalizePlayerConfig } from '@/common/playerPreference'
 import { setCloseMobileDisplay } from '@/assets/mobile'
-import { applyTheme } from '@/common/theme'
+import { initializeTheme } from '@/common/theme'
+import { accountState } from '@/common/accounts'
 
 const serverFileManagementDialogRef = ref<InstanceType<typeof serverFileManagementDialog>>();
 const store = appStoreData()
-const themeChangeHandle = (theme: string) => {
-  store.appConfig.theme = theme
-  applyTheme(theme)
-}
 
 const formData = ref<I_appSystemConfig>({
   logoName: 'CM File Collectors',
@@ -408,6 +402,10 @@ const saveHandle = debounceNow(async () => {
       ElMessage.error('请填写有效尺寸，短边不能大于长边');
       return;
     }
+    // TVBox has its own immediately saved switch; do not overwrite it with a stale form.
+    const currentConfig = await appDataServer.getAppConfig()
+    if (!currentConfig.status) throw new Error(currentConfig.msg)
+    formData.value.tvBoxEnabled = currentConfig.data.tvBoxEnabled
     const result = await appDataServer.setAppConfig(formData.value)
     if (!result.status) {
       ElMessage.error(result.msg);
@@ -430,7 +428,8 @@ const saveHandle = debounceNow(async () => {
       playCloudMode: formData.value.playCloudMode,
     }
     // 保存后立即同步移动端显示开关，避免必须刷新页面才生效。
-    applyTheme(formData.value.theme)
+    accountState.defaultTheme = formData.value.theme
+    initializeTheme()
     setCloseMobileDisplay(formData.value.closeMobileDisplay)
     return
   } catch (error) {

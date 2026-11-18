@@ -4,7 +4,7 @@
       <strong>画面时间轴</strong>
       <el-button size="small" @click="reloadFrames">刷新状态</el-button>
       <select
-        v-if="manage"
+        v-if="manage && canManage()"
         v-model="interval"
         aria-label="预览图间隔"
         @change="intervalEdited = true"
@@ -16,7 +16,7 @@
       </select>
       <el-button
         size="small"
-        v-if="manage"
+        v-if="manage && canManage()"
         :loading="busy"
         :disabled="pending || preview?.status === 'ready'"
         @click="generate"
@@ -83,6 +83,7 @@
   </section>
 </template>
 <script setup lang="ts">
+import { canManage } from "@/common/accounts"
 import { computed, onBeforeUnmount, ref, toRef, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/assets/request'

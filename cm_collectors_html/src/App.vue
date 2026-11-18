@@ -1,6 +1,7 @@
 <template>
   <div class="app-container" v-if="initStatus">
-    <router-view v-slot="{ Component }">
+    <el-empty v-if="accountState.enabled && accountState.identity.authenticated && !accountState.identity.mustChangePassword && !store.filesBasesStoreData.filesBasesStatus.length && ['/', '/mobile'].includes(router.currentRoute.value.path)" description="暂无可访问文件库，请联系管理员分配权限"><AccountMenu compact /></el-empty>
+    <router-view v-else v-slot="{ Component }">
       <keep-alive exclude="playMovies,playMoviesMobile,playComic,playComicMobile,playAtlas,playAtlasMobile">
         <component :is="Component" :key="router.currentRoute.value.fullPath" />
       </keep-alive>
@@ -10,7 +11,7 @@
     <p>{{ startupError }}</p>
     <el-button type="primary" @click="init">重新连接</el-button>
   </div>
-  <UpdateCenter v-if="initStatus" />
+  <UpdateCenter v-if="initStatus && canManage() && router.currentRoute.value.path !== '/login'" />
 </template>
 <script setup lang="ts">
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
@@ -24,8 +25,10 @@ import { runRuntimeBridge } from "@/common/runtimeBridge"
 import router from '@/router'
 import { isMobile, setCloseMobileDisplay } from '@/assets/mobile'
 import { isRestorableMobilePath, mobileRestorePath, readMobileSession, saveMobileSession } from '@/common/mobileSession'
-import { applyTheme } from '@/common/theme'
+import { initializeTheme } from '@/common/theme'
 import UpdateCenter from '@/components/setting/updateSoft/UpdateCenter.vue'
+import AccountMenu from '@/components/AccountMenu.vue'
+import { accountState, loadAccountStatus, canManage } from '@/common/accounts'
 
 const initStatus = ref(false)
 const startupError = ref('')
@@ -41,6 +44,12 @@ const store = {
 
 // 切换主题函数
 const init = async () => {
+  try {
+    await loadAccountStatus()
+    if (accountState.enabled && (!accountState.identity.authenticated || accountState.identity.mustChangePassword || router.currentRoute.value.path === '/login')) {
+      await router.isReady(); initStatus.value = true; return
+    }
+  } catch { startupError.value = '连接暂不可用，请重新连接。'; return }
   const saved = readMobileSession()
   let ready = false
   try {
@@ -57,7 +66,7 @@ const init = async () => {
       await router.replace('/')
     }
     // 根据存储的主题设置初始化主题
-    applyTheme(store.appStoreData.appConfig.theme)
+    initializeTheme()
     mobileSessionEnabled = isMobile()
     const firstFilesBases = (mobileSessionEnabled && saved.filesBasesId
       ? store.filesBasesStoreData.filesBasesStatus.find(item => item.id === saved.filesBasesId) : undefined)
@@ -68,6 +77,7 @@ const init = async () => {
         throw new Error(result.message || '资源库加载失败')
       }
     }
+    if (!firstFilesBases) { ready = true; return }
     store.searchStoreData.init();
     if (mobileSessionEnabled) {
       if (saved.filesBasesId === firstFilesBases?.id && saved.search) store.searchStoreData.applySearchData(saved.search)

@@ -4,6 +4,8 @@ import { appDataServer } from "@/server/app.server";
 import { appStoreData } from "@/storeData/app.storeData";
 import { ElMessage, ElNotification } from "element-plus";
 import router from '@/router';
+import { accountState } from '@/common/accounts';
+import { loadAccountProgress } from '@/common/accountProgress';
 import { eventBus } from "@/main";
 import { isMobile } from "@/assets/mobile";
 
@@ -39,6 +41,7 @@ export const playResource = async (resource: I_resource, dramaSeriesId: string =
   }
 
   playUpdate(resource.id, dramaSeriesId)
+  if (accountState.enabled && !accountState.identity.admin && openMode === E_resourceOpenMode.System) openMode = E_resourceOpenMode.Soft;
   if (isMobile()) {
     router.push(`/play/${resource.mode}Mobile/${resource.id}` + (dramaSeriesId != '' ? `/${dramaSeriesId}` : ''));
     return
@@ -58,7 +61,8 @@ export const playResource = async (resource: I_resource, dramaSeriesId: string =
       })
       return;
     }
-    eventBus.emit('playClound', { resourceId: resource.id, dramaSeriesId, playSrc: getPlayVideoURL(dramaSeriesId, 'mp4') });
+    const playSrc = getPlayVideoURL(dramaSeriesId, 'mp4');
+    eventBus.emit('playClound', { resourceId: resource.id, dramaSeriesId, playSrc });
   } else if (openMode == E_resourceOpenMode.System) {
     const eln = ElNotification({
       message: `正在打开资源 ${resource.title} ...`,
@@ -112,6 +116,7 @@ export const playOpenResourceFolder = async (resourceId: string) => {
 }
 
 export const getPlayVideoURLAndType = async (dramaSeriesId: string, signal?: AbortSignal): Promise<I_playVideoData> => {
+  await loadAccountProgress(dramaSeriesId);
   const result = await appDataServer.playVideoInfo(dramaSeriesId, signal);
   if (!result || !result.status) {
     if (!signal?.aborted) ElMessage.error(result?.msg || '播放地址加载失败');

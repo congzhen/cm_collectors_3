@@ -47,7 +47,7 @@
           <span>检测更新</span>
         </button>
 
-        <el-dropdown class="modern-header-home-mode" trigger="click" @command="changeHomeMode">
+        <el-dropdown v-admin class="modern-header-home-mode" trigger="click" @command="changeHomeMode">
           <button class="modern-header-action modern-header-action--dropdown" type="button"
             :title="`主页样式：${currentHomeModeLabel}`">
             <el-icon><Monitor /></el-icon>
@@ -75,11 +75,12 @@
           <span>设置</span>
         </button>
 
-        <button v-if="store.appStoreData.isAdminLogin && !store.appStoreData.isAdminLoginStatus"
+        <button v-if="!accountState.enabled && store.appStoreData.isAdminLogin && !store.appStoreData.isAdminLoginStatus"
           class="modern-header-action" type="button" title="管理员登录" @click="goToAdminLogin">
           <el-icon><UserFilled /></el-icon>
           <span>登录</span>
         </button>
+        <AccountMenu />
       </nav>
     </template>
 
@@ -101,6 +102,7 @@
         <el-icon><Back /></el-icon>
         <span>返回</span>
       </button>
+      <AccountMenu />
     </nav>
 
     <tagListDrawer ref="tagListDrawerRef" />
@@ -111,6 +113,8 @@
 </template>
 
 <script setup lang="ts">
+import AccountMenu from '@/components/AccountMenu.vue'
+import { accountState } from "@/common/accounts"
 import { nextTick, onBeforeUnmount, onMounted, ref, type PropType } from 'vue'
 import { useRouter } from 'vue-router'
 import { E_headerMode } from '@/dataType/app.dataType'

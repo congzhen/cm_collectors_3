@@ -1,5 +1,6 @@
 import type { I_filesBases } from "@/dataType/filesBases.dataType";
 import { defineStore } from "pinia";
+import { accountState } from '@/common/accounts';
 import type { I_tagClass, I_tag } from "@/dataType/tag.dataType";
 import { createDefaultConfigApp, type I_config_app } from "@/dataType/config.dataType";
 import { tagServer } from "@/server/tag.server";
@@ -45,6 +46,7 @@ export const appStoreData = defineStore('app', {
     },
     // 是否显示管理员功能
     displayAdminFn(): boolean {
+      if (accountState.enabled) return accountState.identity.admin === true;
       if (!this.isAdminLogin || this.isAdminLoginStatus) {
         return true;
       }

@@ -67,6 +67,7 @@
             <button
               type="button"
               class="moment-manage"
+              v-if="canManage()"
               :aria-pressed="managing"
               @click="managing = !managing"
             >
@@ -145,7 +146,7 @@
         <div v-if="!moments.length && !listError" class="moment-empty">
           <span class="moment-empty-icon" aria-hidden="true">▷</span>
           <strong>{{ loading ? '正在加载片段…' : '还没有收藏片段' }}</strong>
-          <span v-if="!loading">点击右上角“管理”，收藏当前时刻或标记一段视频。</span>
+          <span v-if="!loading && canManage()">点击右上角“管理”，收藏当前时刻或标记一段视频。</span>
         </div>
         <div class="moment-list">
           <article v-for="item in moments" :key="item.id" class="moment-item">
@@ -206,6 +207,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { canManage } from "@/common/accounts"
 import { onActivated, onDeactivated, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {

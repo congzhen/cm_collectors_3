@@ -77,6 +77,7 @@ import '@videojs/themes/dist/city/index.css';
 //import '@videojs/themes/dist/sea/index.css';
 
 import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { cachedProgress, saveAccountProgress } from '@/common/accountProgress'
 import { ElMessage } from 'element-plus';
 import { Back, VideoPlay } from '@element-plus/icons-vue';
 import { isMobile as isMobileLayout } from '@/assets/mobile';
@@ -862,6 +863,7 @@ const setVideoSource = (
   retryCount = 0,
   errorCallback: (error?: unknown) => void = () => undefined,
 ) => {
+  persistAccountProgress()
   playbackSeek.cancel()
   window.clearTimeout(sourceRetryTimer)
   sourceRetryTimer = undefined
@@ -895,6 +897,7 @@ const setVideoSource = (
 
         const handleLoadedMetadata = () => {
           if (sourceVersion !== nativeSourceVersion) return
+          restoreAccountProgress()
           fn()
           // 移动端暂停时主动定位到开头附近，促使浏览器解码并绘制第一帧，
           // 只改变预览位置，不调用 play，避免首次加载或暂停切源时自动播放。
@@ -949,6 +952,7 @@ const setVideoSource = (
         if (videoControlsRef.value) {
           videoControlsRef.value.duration = player.value.duration();
         }
+        restoreAccountProgress();
         fn();
         // 隐藏loading
         isLoading.value = false;
@@ -1160,6 +1164,7 @@ const resetPlayer = () => {
 // 主动卸载媒体源并中止浏览器仍在进行的 Range/HLS 请求。
 // 仅 pause 不会释放 Windows 上由服务端持有的源文件句柄。
 const releaseSource = () => {
+  persistAccountProgress()
   playbackSeek.cancel()
   scrubbing.value = false
   playerSetupVersion++
@@ -1254,7 +1259,19 @@ const handleOpenCloudPlayer = async () => {
 
 
 // 组件挂载时初始化播放器
+let accountProgressTimer: ReturnType<typeof setInterval> | undefined
+function persistAccountProgress() {
+  if (!videoId.value || isLoading.value || getDuration() <= 0) return
+  saveAccountProgress(videoId.value, { time:getCurrentTime(), duration:getDuration(), rate:1, playing:isPlaying(), updatedAt:Date.now() })
+}
+function restoreAccountProgress() {
+  if (props.initialMoment || getCurrentTime() > 0.1) return
+  const progress = cachedProgress(videoId.value)
+  if (progress && progress.time >= 1 && getDuration() - progress.time > 5) setCurrentTime(progress.time)
+}
 onMounted(() => {
+  accountProgressTimer = setInterval(persistAccountProgress, 5000)
+  window.addEventListener('pagehide', persistAccountProgress)
   document.addEventListener('keydown', handleMaximizeKeydown)
   document.addEventListener('fullscreenchange', handleDocumentFullscreenChange)
   if (appStore.runtimeBridgeStatus) {
@@ -1265,6 +1282,9 @@ onMounted(() => {
 
 // 组件销毁前释放播放器资源
 onBeforeUnmount(() => {
+  persistAccountProgress()
+  clearInterval(accountProgressTimer)
+  window.removeEventListener('pagehide', persistAccountProgress)
   playbackSeek.cancel()
   const shouldExitBrowserFullscreen = browserFullscreenActive && document.fullscreenElement !== null
   const shouldExitHostFullscreen = appStore.runtimeBridgeStatus && isFullscreen.value

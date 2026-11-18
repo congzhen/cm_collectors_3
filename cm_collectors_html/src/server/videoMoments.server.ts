@@ -1,4 +1,5 @@
 import request from '@/assets/request'
+import { canManage } from '@/common/accounts'
 export interface MomentPlayback {
   autoplay?: boolean
   start: number
@@ -111,6 +112,7 @@ export const momentTime = (time: number) => {
 export function createPlaybackPreviewTrigger() {
   let requestedId = ''
   return async (id: string) => {
+    if (!canManage()) return
     if (!id || requestedId === id) return
     requestedId = id
     try {

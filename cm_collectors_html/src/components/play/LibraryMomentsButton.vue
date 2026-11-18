@@ -44,6 +44,7 @@
   <VideoPlayDialog ref="player" />
 </template>
 <script setup lang="ts">
+import { canManage } from "@/common/accounts"
 import { computed, onBeforeUnmount, onDeactivated, ref, shallowRef, watch } from 'vue'
 import { ElDialog, ElDrawer, ElMessage } from 'element-plus'
 import { CollectionTag } from '@element-plus/icons-vue'
@@ -113,6 +114,7 @@ function open() {
   opened.value = true
 }
 async function switchMode() {
+  if (!canManage()) { mode.value = mode.value === 'theater' ? 'collection' : 'theater'; return }
   if (savingMode.value || !props.filesBasesId) return
   const libraryId = props.filesBasesId
   const context = contextVersion

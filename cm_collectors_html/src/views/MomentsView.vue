@@ -32,6 +32,7 @@
   </main>
 </template>
 <script setup lang="ts">
+import { canManage } from "@/common/accounts"
 import { computed, onActivated, onBeforeUnmount, onDeactivated, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -57,6 +58,7 @@ async function toggleMode(value: string | number | boolean) {
   if (savingMode.value || !libraryId.value) return
   const id = libraryId.value, operation = context
   const next = value ? 'theater' : 'collection'
+  if (!canManage()) { app.currentConfigApp.videoMomentLibraryMode = next; return }
   savingMode.value = true
   try {
     const latest = await filesBasesServer.getConfigById(id, E_config_type.app)

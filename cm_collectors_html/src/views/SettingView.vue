@@ -18,6 +18,7 @@
         <el-tab-pane label="标签数据库" name="tagDatabase">
           <tagSetting v-if="activeName === 'tagDatabase'"></tagSetting>
         </el-tab-pane>
+        <el-tab-pane label="用户与访问权限" name="accounts" class="accounts-tab"><AccountSettings v-if="activeName === 'accounts'" /></el-tab-pane>
         <el-tab-pane label="AI 自动标签" name="aiTag">
           <aiTagSetting v-if="activeName === 'aiTag'"></aiTagSetting>
         </el-tab-pane>
@@ -33,8 +34,8 @@
         <el-tab-pane label="视频重复检测" name="duplicateDetection">
           <duplicateDetection v-if="activeName === 'duplicateDetection'" @switch-tab="switchTab"></duplicateDetection>
         </el-tab-pane>
-        <el-tab-pane label="TVBox推荐" name="tvboxRecommend">
-          <tvboxRecommendSetting v-if="activeName === 'tvboxRecommend'"></tvboxRecommendSetting>
+        <el-tab-pane label="TVBox" name="tvboxRecommend">
+          <TVBoxSettings v-if="activeName === 'tvboxRecommend'"></TVBoxSettings>
         </el-tab-pane>
         <el-tab-pane label="数据库清理" name="databaseCleanup">
           <databaseCleanup v-if="activeName === 'databaseCleanup'"></databaseCleanup>
@@ -48,6 +49,8 @@
 </template>
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useRoute } from 'vue-router';
+import AccountSettings from '@/components/setting/AccountSettings.vue';
 import HeaderView from './HeaderView.vue';
 import { E_headerMode } from '@/dataType/app.dataType';
 import softSettings from '@/components/setting/softSettings/softSettings.vue';
@@ -62,8 +65,9 @@ import cronJobs from '@/components/setting/cronJobs/cronJobs.vue';
 import duplicateDetection from '@/components/setting/duplicateDetection/duplicateDetection.vue';
 import databaseCleanup from '@/components/setting/databaseCleanup/databaseCleanup.vue';
 import autoBackup from '@/components/setting/autoBackup/autoBackup.vue';
-import tvboxRecommendSetting from '@/components/setting/tvboxRecommendSetting/tvboxRecommendSetting.vue';
-const activeName = ref('softSettings');
+import TVBoxSettings from '@/components/setting/TVBoxSettings.vue';
+const requestedTab = useRoute().query.tab;
+const activeName = ref(requestedTab === 'accounts' ? 'accounts' : requestedTab === 'tvbox' || requestedTab === 'tvboxRecommend' ? 'tvboxRecommend' : 'softSettings');
 const switchTab = (tabName: string) => {
   activeName.value = tabName;
 }
@@ -107,6 +111,7 @@ const switchTab = (tabName: string) => {
   }
   :deep(> .el-tabs__content) { flex: 1; min-height: 0; padding: 8px 0 0; overflow: hidden; }
   :deep(> .el-tabs__content > .el-tab-pane) { height: 100%; }
+  :deep(> .el-tabs__content > .accounts-tab) { overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
   :deep(.database-setting > .setting-tabs) {
     min-height: 0;
     > .el-tabs__header.is-left {

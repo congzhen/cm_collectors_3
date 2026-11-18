@@ -18,6 +18,8 @@
             <el-dropdown-item command="server">服务器</el-dropdown-item>
           </el-dropdown-menu></template>
         </el-dropdown>
+        <button class="mobile-theme-button" type="button" :aria-label="themeToggleTitle" :title="themeToggleTitle" :disabled="isThemeSwitching" @click="toggleTheme"><el-icon><Moon v-if="isBrightTheme" /><Sunny v-else /></el-icon></button>
+        <AccountMenu compact />
       </div>
 
       <div class="mobile-toolbar-row mobile-search-row">
@@ -72,10 +74,12 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, onActivated, onDeactivated, nextTick, ref, watch } from 'vue'
-import { ArrowLeft, ArrowRight, Collection, Filter, Monitor, More, Search, VideoPlay } from '@element-plus/icons-vue'
+import { ArrowLeft, ArrowRight, Collection, Filter, Monitor, More, Search, VideoPlay, Moon, Sunny } from '@element-plus/icons-vue'
+import { useTheme } from '@/common/theme'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { useMobileShellSettings } from '@/common/mobileShell'
 import MobileResourceLayout from '@/components/mobile/MobileResourceLayout.vue'
+import AccountMenu from '@/components/AccountMenu.vue'
 import TagView from './TagView.vue'
 import { appStoreData } from '@/storeData/app.storeData'
 import { filesBasesStoreData } from '@/storeData/filesBases.storeData'
@@ -140,7 +144,7 @@ const scheduleSaveList = () => {
 }
 watch([currentPage, searchText], scheduleSaveList)
 
-const isBrightTheme = computed(() => store.appStoreData.appConfig.theme === 'bright')
+const { isBrightTheme, themeToggleTitle, isThemeSwitching, toggleTheme } = useTheme()
 const resourceShowMode = computed<T_resourcesShowMode>(() =>
   store.appStoreData.currentConfigApp.resourcesShowMode || 'coverPoster'
 )
@@ -437,6 +441,8 @@ onBeforeUnmount(() => {
 }
 
 .mobile-desktop-button { color: var(--mobile-muted); background: transparent; }
+.mobile-theme-button { flex:0 0 36px; height:40px; display:grid; place-items:center; border:0; border-radius:12px; color:var(--mobile-muted); background:transparent; font-size:17px; cursor:pointer; }
+.mobile-theme-button:focus-visible { outline:2px solid var(--mobile-accent); }
 .mobile-more-button { width: 40px; padding: 0; color: var(--mobile-muted); background: transparent; }
 .mobile-moments-button { color: var(--mobile-accent); background: color-mix(in srgb, var(--mobile-accent) 9%, var(--mobile-bg)); }
 .mobile-filter-button { position: relative; width: 40px; padding: 0; }

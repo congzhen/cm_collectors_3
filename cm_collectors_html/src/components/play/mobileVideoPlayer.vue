@@ -38,6 +38,7 @@ import HlsPlugin from 'xgplayer-hls';
 import 'xgplayer/dist/index.min.css';
 import { MobileSourceError, resolveMobileSource, type MobileSource } from '@/common/mobilePlaybackSource';
 import { readMobilePlayback, readMobileSound, resumeTime, saveMobilePlayback, saveMobileSound } from '@/common/mobileSession';
+import { loadAccountProgress } from '@/common/accountProgress';
 import { parseMobileVtt } from '@/common/mobileSubtitles';
 import { downloadMobileShell, notifyMobileShell } from '@/common/mobileShell';
 
@@ -242,6 +243,8 @@ const load = async (recovering = false) => {
   sourceAbort?.abort();
   const target = props.dramaSeriesId;
   const shouldPlay = recovering ? wantedPlaying : Boolean(props.autoplay);
+  if (!recovering) await loadAccountProgress(target);
+  if (request !== version || disposed) return;
   const previous = readMobilePlayback(`${props.resourceId}/${target}`);
   const position = recovering && player
     ? pendingSeekPosition ?? (ready ? player.currentTime : resumeTime(previous))

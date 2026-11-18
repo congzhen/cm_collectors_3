@@ -78,7 +78,7 @@
           <label class="menu-item-title">设置</label>
            -->
         </div>
-        <el-dropdown class="home-mode-dropdown" trigger="click" @command="changeHomeMode">
+        <el-dropdown v-admin class="home-mode-dropdown" trigger="click" @command="changeHomeMode">
           <div class="menu-item">
             <el-tooltip :content="`主页样式：${currentHomeModeLabel}`" placement="bottom">
               <el-icon>
@@ -110,9 +110,10 @@
           <label class="menu-item-title">设置</label>
            -->
         </div>
-        <div class="menu-item" v-if="store.appStoreData.isAdminLogin && !store.appStoreData.isAdminLoginStatus">
+        <div class="menu-item" v-if="!accountState.enabled && store.appStoreData.isAdminLogin && !store.appStoreData.isAdminLoginStatus">
           <el-link type="primary" @click="goToAdminLogin">登录</el-link>
         </div>
+        <AccountMenu />
       </div>
     </div>
     <div class="right" v-else>
@@ -143,6 +144,7 @@
             </el-icon>
           </label>
         </el-tooltip>
+        <AccountMenu />
       </div>
     </div>
     <tagListDrawer ref="tagListDrawerRef" />
@@ -152,6 +154,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import AccountMenu from '@/components/AccountMenu.vue'
+import { accountState } from "@/common/accounts"
 import { ref, type PropType } from 'vue'
 import { E_headerMode } from '@/dataType/app.dataType'
 import { useRouter } from 'vue-router'

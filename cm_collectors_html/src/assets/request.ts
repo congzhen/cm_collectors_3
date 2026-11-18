@@ -1,4 +1,5 @@
 import router from '@/router';
+import { accountState, accountIdentityHeaders, accountChanged } from '@/common/accounts';
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 
 
@@ -20,6 +21,7 @@ export interface IResponse<T> {
 
 axios.interceptors.request.use(
   config => {
+    Object.assign(config.headers, accountIdentityHeaders());
     const token = sessionStorage.getItem('token');
     if (token) {
       config.headers.token = token;
@@ -34,7 +36,10 @@ axios.interceptors.request.use(
 
 axios.interceptors.response.use(
   response => response,
-  error => Promise.reject(error)
+  error => {
+    if (error.response?.status === 409 && error.response?.data?.code === 'identity_changed') accountChanged();
+    return Promise.reject(error);
+  }
 );
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
@@ -90,7 +95,7 @@ const _request = <T>(obj: IRequest): Promise<IResponse<T>> => {
     };
   }).catch(error => {
     if (error.response?.status == 401) {
-      router.push('/adminLogin');
+      router.push(accountState.enabled ? '/login' : '/adminLogin');
     } else {
       //showCustomAlert('Request Error. ' + error.message);
     }
@@ -133,7 +138,7 @@ export const requestBlob = async (obj: IRequest): Promise<IResponse<Blob>> => {
     };
   } catch (error) {
     if (error instanceof AxiosError && error.response?.status === 401) {
-      router.push('/adminLogin');
+      router.push(accountState.enabled ? '/login' : '/adminLogin');
     }
     console.error(error);
     return {

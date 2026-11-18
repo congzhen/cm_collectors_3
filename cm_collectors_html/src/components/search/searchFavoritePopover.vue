@@ -1,5 +1,5 @@
 <template>
-  <el-popover v-model:visible="visible" trigger="hover" :show-after="400" :hide-after="200" :width="390"
+  <el-popover v-if="canSavePersonal()" v-model:visible="visible" trigger="hover" :show-after="400" :hide-after="200" :width="390"
     placement="bottom-start" @before-enter="handleBeforeEnter">
     <template #reference>
       <div class="search-favorite-trigger" title="搜索收藏">
@@ -56,6 +56,7 @@
 </template>
 
 <script setup lang="ts">
+import { canSavePersonal } from "@/common/accounts"
 import { computed, ref, watch } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { appStoreData } from '@/storeData/app.storeData';

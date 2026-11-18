@@ -27,8 +27,8 @@ const admin: Directive<HTMLElement, boolean | undefined> = {
     }
     // 监听store变化
     const adminEl = el as AdminHTMLElement
-    adminEl._unwatch = watch(() => [store.isAdminLogin, store.isAdminLoginStatus], () => {
-      if (!store.isAdminLogin || store.isAdminLoginStatus) {
+    adminEl._unwatch = watch(() => store.displayAdminFn, () => {
+      if (store.displayAdminFn) {
         // 显示元素
         el.style.display = ''
       } else {
@@ -40,7 +40,7 @@ const admin: Directive<HTMLElement, boolean | undefined> = {
 
   updated(el) {
     const store = appStoreData()
-    if (!store.isAdminLogin || store.isAdminLoginStatus) {
+    if (store.displayAdminFn) {
       // 显示元素
       el.style.display = ''
     } else {

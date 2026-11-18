@@ -1,6 +1,7 @@
 import { resourceServer } from '@/server/resource.server';
 import { appStoreData } from '@/storeData/app.storeData';
 import { ElMessage } from 'element-plus'
+import { accountState, personalStorageKey } from './accounts';
 
 const playListKey = 'CM_PlayList'; // 播放列表存储的键
 const playListMax = 100; // 最大播放列表数量
@@ -9,7 +10,13 @@ const getPlayListKey = () => {
   const store = {
     appStoreData: appStoreData(),
   }
-  return playListKey + "-" + store.appStoreData.currentFilesBases.id;
+  const legacy = playListKey + "-" + store.appStoreData.currentFilesBases.id;
+  const scoped = personalStorageKey(legacy);
+  if (accountState.initialAdminId && accountState.identity.userId === accountState.initialAdminId && !localStorage.getItem(scoped) && localStorage.getItem(legacy)) {
+    localStorage.setItem(scoped, localStorage.getItem(legacy)!);
+    localStorage.removeItem(legacy);
+  }
+  return scoped;
 }
 
 export const getPlayListResource = async () => {

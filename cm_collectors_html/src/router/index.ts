@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import AdminLoginView from '@/views/AdminLoginView.vue'
+import { accountState, loadAccountStatus } from '@/common/accounts'
 import IndexView from '../views/IndexView.vue'
 import PerformerView from '@/views/performerView.vue'
 import PerformerBasesListView from '@/views/performerBasesListView.vue'
@@ -18,6 +19,7 @@ import { isMobile } from '@/assets/mobile'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
+    { path: '/login', name: 'login', component: () => import('@/views/UserLoginView.vue'), meta: { mobileAccess: true } },
     { path: '/moments', name: 'moments', component: () => import('@/views/MomentsView.vue'), meta: { mobileAccess: true } },
     {
       path: '/adminLogin',
@@ -129,7 +131,13 @@ const router = createRouter({
 
 
 // 添加路由守卫来检测设备类型
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
+  try { await loadAccountStatus() } catch { next(false); return }
+  if (accountState.enabled) {
+    if ((!accountState.identity.authenticated || accountState.identity.mustChangePassword) && to.path !== '/login') { next({ path: '/login', query: { redirect: to.fullPath } }); return }
+    if (to.path === '/adminLogin') { next('/login'); return }
+    if (!accountState.identity.admin && (to.path === '/setting' || to.name === 'performerTagManage')) { next('/'); return }
+  } else if (to.path === '/login') { next('/'); return }
   // 获取目标路由的meta信息
   const routeMeta = to.meta;
 
