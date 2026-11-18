@@ -173,6 +173,14 @@ func (t Resources) DataListCasualView(db *gorm.DB, filesBasesId string, quantity
 }
 
 func (t Resources) DataListHistory(db *gorm.DB, filesBasesId string, quantity int) (*[]Resources, error) {
+	if s := ScopeOf(db); s != nil && s.Personal {
+		var list []Resources
+		if quantity < 1 || quantity > 500 {
+			quantity = 50
+		}
+		err := t.Preload(db).Model(&Resources{}).Joins("JOIN account_playback ap ON ap.resource_id = resources.id AND ap.user_id = ?", s.OwnerID).Where("resources.filesBases_id = ?", filesBasesId).Order("ap.updated_at DESC").Limit(quantity).Find(&list).Error
+		return &list, err
+	}
 	var dataList []Resources
 	err := t.Preload(db).Model(&Resources{}).Where("filesBases_id = ?", filesBasesId).Order("lastPlayTime desc").Limit(quantity).Find(&dataList).Error
 	if err != nil {
@@ -611,7 +619,11 @@ func (t Resources) setDbSearchDataOrder(db *gorm.DB, searchSort datatype.E_searc
 	case datatype.E_searchSort_bitRateDesc:
 		db = t.setDbResourceVideoMetricOrder(db, filesBasesID, resourceVideoMetricBitRate, true)
 	case datatype.E_searchSort_history:
-		db = db.Order("pin_to_top DESC, lastPlayTime DESC, addTime DESC")
+		if s := ScopeOf(db); s != nil && s.Personal {
+			db = db.Joins("LEFT JOIN account_playback account_history ON account_history.resource_id = resources.id AND account_history.user_id = ?", s.OwnerID).Order("pin_to_top DESC, account_history.updated_at DESC, addTime DESC")
+		} else {
+			db = db.Order("pin_to_top DESC, lastPlayTime DESC, addTime DESC")
+		}
 	case datatype.E_searchSort_hot:
 		db = db.Order("pin_to_top DESC, hot DESC, addTime DESC")
 	case datatype.E_searchSort_random:

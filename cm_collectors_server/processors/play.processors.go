@@ -15,7 +15,7 @@ import (
 	"github.com/skratchdot/open-golang/open"
 )
 
-type Play struct{}
+type Play struct{ ReadOnly bool }
 
 type PlayVideoInfo struct {
 	VideoBasicInfo processorsFFmpeg.VideoBasicInfo `json:"video_basic_info"`
@@ -44,9 +44,11 @@ func (p Play) PlayVideoInfo(dramaSeriesId string) (*PlayVideoInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := (VideoMetadata{}).EnsureForPlay(*dramaSeries); err != nil {
-		// 元数据补齐失败不应改变原有播放行为；下面仍尝试读取播放所需信息。
-		core.LogErr(err)
+	if !p.ReadOnly {
+		if err := (VideoMetadata{}).EnsureForPlay(*dramaSeries); err != nil {
+			// 元数据补齐失败不应改变原有播放行为；下面仍尝试读取播放所需信息。
+			core.LogErr(err)
+		}
 	}
 	pf_videoInfo := processorsFFmpeg.VideoInfo{}
 	// 设置支持的编解码器

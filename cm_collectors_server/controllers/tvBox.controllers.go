@@ -1,9 +1,11 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/core"
 	"cm_collectors_server/processors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 
@@ -38,17 +40,17 @@ func (t TVBox) Home(c *gin.Context) {
 				"key":         "local_videos",
 				"name":        core.Config.General.LogoName,
 				"type":        1,
-				"api":         "http://" + c.Request.Host + "/api/tvbox/sites/videos",
+				"api":         tvScheme(c) + "://" + c.Request.Host + "/api/tvbox/sites/videos?tvKey=" + url.QueryEscape(tvAccessKey(c)),
 				"searchable":  1,
 				"quickSearch": 1,
 				"filterable":  1,
 			},
 		},
-		"lives":     []interface{}{},
-		"parses":    []interface{}{},
-		"flags":     []string{},
-		"ijk":       []interface{}{},
-		"ads":       []string{},
+		"lives":  []interface{}{},
+		"parses": []interface{}{},
+		"flags":  []string{},
+		"ijk":    []interface{}{},
+		"ads":    []string{},
 	}
 
 	c.JSON(http.StatusOK, home)
@@ -68,7 +70,7 @@ func (t TVBox) Videos(c *gin.Context) {
 	id := c.Query("ids")
 	if id != "" {
 		ids := strings.Split(id, ",")
-		videos, err := processors.TVBox{}.VideoDetail(c.Request.Host, ids)
+		videos, err := processors.TVBox{DB: access.DB(c), Key: tvAccessKey(c), Scheme: tvScheme(c)}.VideoDetail(c.Request.Host, ids)
 		if err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": err})
 			return
@@ -100,10 +102,24 @@ func (t TVBox) Videos(c *gin.Context) {
 	if keyword == "" {
 		keyword = c.Query("search")
 	}
-	videos, err := processors.TVBox{}.Videos(c.Request.Host, typeId, keyword, page, limit)
+	videos, err := processors.TVBox{DB: access.DB(c), Key: tvAccessKey(c), Scheme: tvScheme(c)}.Videos(c.Request.Host, typeId, keyword, page, limit)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err})
 		return
 	}
 	c.JSON(http.StatusOK, videos)
+}
+
+func tvScheme(c *gin.Context) string {
+	if c.Request.TLS != nil || c.GetHeader("X-Forwarded-Proto") == "https" {
+		return "https"
+	}
+	return "http"
+}
+
+func tvAccessKey(c *gin.Context) string {
+	if access.Get(c).SubscriptionID == "default" {
+		return "default"
+	}
+	return access.TVKey(c)
 }

@@ -8,6 +8,7 @@ import (
 )
 
 type SearchFavorite struct {
+	OwnerID           string                       `json:"-" gorm:"column:owner_id;size:20;index;default:''"`
 	ID                string                       `json:"id" gorm:"primaryKey;type:char(20)"`
 	FilesBasesID      string                       `json:"filesBasesId" gorm:"column:files_bases_id;type:char(20);index:idx_search_favorite_library_sort"`
 	SearchData        datatype.ReqParam_SearchData `json:"searchData" gorm:"column:search_data;serializer:json;type:text"`

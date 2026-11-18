@@ -9,14 +9,16 @@ import (
 	"gorm.io/gorm"
 )
 
-type TvboxRecommend struct{}
-
-func (TvboxRecommend) List() (*[]models.TvboxRecommend, error) {
-	return models.TvboxRecommend{}.List(core.DBS())
+type TvboxRecommend struct {
+	DB *gorm.DB `json:"-"`
 }
 
-func (TvboxRecommend) Add(resourceId string) error {
-	db := core.DBS()
+func (accountProcessor TvboxRecommend) List() (*[]models.TvboxRecommend, error) {
+	return models.TvboxRecommend{}.List(accountProcessor.database())
+}
+
+func (accountProcessor TvboxRecommend) Add(resourceId string) error {
+	db := accountProcessor.database()
 	exists, err := models.TvboxRecommend{}.ExistsByResourceID(db, resourceId)
 	if err != nil {
 		return err
@@ -36,12 +38,12 @@ func (TvboxRecommend) Add(resourceId string) error {
 	return models.TvboxRecommend{}.Create(db, record)
 }
 
-func (TvboxRecommend) Delete(id string) error {
-	return models.TvboxRecommend{}.DeleteByID(core.DBS(), id)
+func (accountProcessor TvboxRecommend) Delete(id string) error {
+	return models.TvboxRecommend{}.DeleteByID(accountProcessor.database(), id)
 }
 
-func (TvboxRecommend) UpdateSort(items []datatype.ReqParam_TvboxRecommendSort) error {
-	db := core.DBS()
+func (accountProcessor TvboxRecommend) UpdateSort(items []datatype.ReqParam_TvboxRecommendSort) error {
+	db := accountProcessor.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		m := models.TvboxRecommend{}
 		for _, item := range items {

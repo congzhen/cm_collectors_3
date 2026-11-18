@@ -4,13 +4,19 @@ import (
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/models"
 	"fmt"
+	"gorm.io/gorm"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-type TVBox struct{}
+type TVBox struct {
+	Key    string
+	Scheme string
+	DB     *gorm.DB `json:"-"`
+}
 
 const TVBox_TitleTrunNum = 17
 
@@ -44,11 +50,10 @@ func (t TVBox) Videos(host, typeId, searchText string, page, limit int) (map[str
 	return videos, nil
 }
 
-
 func (t TVBox) VideoDetail(host string, resourceIds []string) (map[string]interface{}, error) {
 	list := make([]map[string]interface{}, 0)
 
-	resourceSlc, err := Resources{}.DataListByIds(resourceIds)
+	resourceSlc, err := Resources{DB: t.database()}.DataListByIds(resourceIds)
 	if err != nil {
 		return nil, err
 	}
@@ -104,8 +109,8 @@ func (t TVBox) VideoDetail(host string, resourceIds []string) (map[string]interf
 }
 
 // getClasses 获取分类信息
-func (TVBox) getClasses() ([]map[string]interface{}, error) {
-	filesBasesSlc, err := FilesBases{}.DataList()
+func (accountProcessor TVBox) getClasses() ([]map[string]interface{}, error) {
+	filesBasesSlc, err := FilesBases{DB: accountProcessor.database()}.DataList()
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +128,7 @@ func (TVBox) getClasses() ([]map[string]interface{}, error) {
 }
 
 // getResources 获取资源列表
-func (TVBox) getResources(typeId, searchText string, page, limit int) (*[]models.Resources, int64, error) {
+func (accountProcessor TVBox) getResources(typeId, searchText string, page, limit int) (*[]models.Resources, int64, error) {
 	if typeId != "" {
 		var searchTextSlc []string
 		if searchText != "" {
@@ -140,11 +145,11 @@ func (TVBox) getResources(typeId, searchText string, page, limit int) (*[]models
 				SearchTextSlc: searchTextSlc,
 			},
 		}
-		return Resources{}.DataList(&req)
+		return Resources{DB: accountProcessor.database()}.DataList(&req)
 	}
 	// typeId 为空且无搜索词时，返回 TvboxRecommend 表中的推荐资源
 	if searchText == "" {
-		recommends, err := TvboxRecommend{}.List()
+		recommends, err := TvboxRecommend{DB: accountProcessor.database()}.List()
 		if err != nil {
 			return nil, 0, err
 		}
@@ -158,7 +163,7 @@ func (TVBox) getResources(typeId, searchText string, page, limit int) (*[]models
 		}
 	}
 	// typeId 为空时跨分类查询（含全局搜索）
-	return Resources{}.DataListAllSearch(searchText, page, limit)
+	return Resources{DB: accountProcessor.database()}.DataListAllSearch(searchText, page, limit)
 }
 
 // buildResourceList 构造资源列表
@@ -195,7 +200,7 @@ func (t TVBox) buildResourceList(resources *[]models.Resources, host string) []m
 }
 
 // getPerformerNames 获取演员名字列表
-func (TVBox) getPerformerNames(performers []models.Performer) string {
+func (accountProcessor TVBox) getPerformerNames(performers []models.Performer) string {
 	names := make([]string, len(performers))
 	for i, performer := range performers {
 		names[i] = performer.Name
@@ -204,7 +209,7 @@ func (TVBox) getPerformerNames(performers []models.Performer) string {
 }
 
 // getDirectorNames 获取导演名字列表
-func (TVBox) getDirectorNames(directors []models.Performer) string {
+func (accountProcessor TVBox) getDirectorNames(directors []models.Performer) string {
 	names := make([]string, len(directors))
 	for i, director := range directors {
 		names[i] = director.Name
@@ -213,7 +218,7 @@ func (TVBox) getDirectorNames(directors []models.Performer) string {
 }
 
 // getTagNames 获取标签名字列表
-func (TVBox) getTagNames(tags []models.Tag) string {
+func (accountProcessor TVBox) getTagNames(tags []models.Tag) string {
 	names := make([]string, len(tags))
 	for i, tag := range tags {
 		names[i] = tag.Name
@@ -222,13 +227,13 @@ func (TVBox) getTagNames(tags []models.Tag) string {
 }
 
 // buildPlayUrls 构造两路播放源：m3u8（默认）和 mp4，格式符合 TVBox 多源规范
-func (TVBox) buildPlayUrls(dramaSeries []models.ResourcesDramaSeries, host string) (playFrom string, playUrl string) {
+func (accountProcessor TVBox) buildPlayUrls(dramaSeries []models.ResourcesDramaSeries, host string) (playFrom string, playUrl string) {
 	m3u8Plays := make([]string, len(dramaSeries))
 	mp4Plays := make([]string, len(dramaSeries))
 	for i, drama := range dramaSeries {
 		title := fmt.Sprintf("第%d集", i+1)
-		m3u8Plays[i] = title + "$" + fmt.Sprintf("http://%s/api/video/m3u8/%s/v.m3u8", host, drama.ID)
-		mp4Plays[i] = title + "$" + fmt.Sprintf("http://%s/api/video/mp4/%s/v.mp4", host, drama.ID)
+		m3u8Plays[i] = title + "$" + accountProcessor.mediaURL(host, fmt.Sprintf("/api/video/m3u8/%s/v.m3u8", drama.ID))
+		mp4Plays[i] = title + "$" + accountProcessor.mediaURL(host, fmt.Sprintf("/api/video/mp4/%s/v.mp4", drama.ID))
 	}
 	playFrom = "m3u8$$$mp4"
 	playUrl = strings.Join(m3u8Plays, "#") + "$$$" + strings.Join(mp4Plays, "#")
@@ -236,21 +241,32 @@ func (TVBox) buildPlayUrls(dramaSeries []models.ResourcesDramaSeries, host strin
 }
 
 // getYearString 获取年份字符串
-func (TVBox) getYearString(issuingDate *datatype.CustomDate) string {
+func (accountProcessor TVBox) getYearString(issuingDate *datatype.CustomDate) string {
 	if issuingDate != nil {
 		return strconv.Itoa(time.Time(*issuingDate).Year())
 	}
 	return ""
 }
 
-func (TVBox) coverPosterURL(host, filesBasesID, coverPoster string) string {
+func (accountProcessor TVBox) coverPosterURL(host, filesBasesID, coverPoster string) string {
 	if coverPoster == "" {
 		return ""
 	}
-	return fmt.Sprintf("http://%s/api/resCoverPoster/%s/%s", host, filesBasesID, coverPoster)
+	return accountProcessor.mediaURL(host, fmt.Sprintf("/api/resCoverPoster/%s/%s", filesBasesID, url.PathEscape(coverPoster)))
+}
+func (t TVBox) mediaURL(host, p string) string {
+	scheme := t.Scheme
+	if scheme == "" {
+		scheme = "http"
+	}
+	u := scheme + "://" + host + p
+	if t.Key != "" {
+		u += "?tvKey=" + url.QueryEscape(t.Key)
+	}
+	return u
 }
 
-func (TVBox) truncateString(s string, maxLen int) string {
+func (accountProcessor TVBox) truncateString(s string, maxLen int) string {
 	if utf8.RuneCountInString(s) <= maxLen {
 		return s
 	}

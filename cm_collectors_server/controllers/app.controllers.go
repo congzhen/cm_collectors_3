@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/core"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/errorMessage"
@@ -16,7 +17,7 @@ import (
 type App struct{}
 
 func (App) Data(c *gin.Context) {
-	appData, err := processors.App{}.InitData()
+	appData, err := processors.App{DB: access.DB(c)}.InitData()
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -24,7 +25,7 @@ func (App) Data(c *gin.Context) {
 }
 
 func (App) GetConfig(c *gin.Context) {
-	config := processors.App{}.GetConfig()
+	config := processors.App{DB: access.DB(c)}.GetConfig()
 	response.OkWithData(config, c)
 }
 
@@ -33,7 +34,7 @@ func (App) SetConfig(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.App{}.SetConfig(par)
+	err := processors.App{DB: access.DB(c)}.SetConfig(par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -41,7 +42,7 @@ func (App) SetConfig(c *gin.Context) {
 }
 
 func (App) Shutdown(c *gin.Context) {
-	if !(processors.App{}).ShutdownAllowed() {
+	if !(processors.App{DB: access.DB(c)}).ShutdownAllowed() {
 		errData, _ := errorMessage.GetErrorData(errorMessage.Err_Current_Server_Has_Been_Set_To_Disallow_This_Peration)
 		response.FailWithCodeMsg(
 			errData.Code,

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bufio"
+	"cm_collectors_server/access"
 	"cm_collectors_server/core"
 	"cm_collectors_server/internal/selfupdate"
 	"cm_collectors_server/models"
@@ -9,6 +11,7 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -16,6 +19,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"runtime"
+	"strings"
 	"syscall"
 	"time"
 
@@ -32,6 +36,23 @@ var icon []byte
 var server *http.Server
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--reset-admin-password" {
+		// Deliberately avoid appInit/serverInit: no cron jobs or port cleanup.
+		core.Init()
+		if err := models.DB_Init(core.DBS()); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Fprintln(os.Stderr, "从标准输入读取新的管理员临时密码（4–16 个字符）：")
+		password, err := bufio.NewReader(io.LimitReader(os.Stdin, 1024)).ReadString('\n')
+		if err != nil && err != io.EOF {
+			log.Fatal(err)
+		}
+		if err = access.ResetInitialAdministrator(core.DBS(), strings.TrimRight(password, "\r\n")); err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println("管理员密码已重置，旧会话已失效；下次登录需要修改密码。")
+		return
+	}
 	if selfupdate.HandleMode() {
 		return
 	}
@@ -110,7 +131,10 @@ func serverInit(trayMode bool) {
 	// 设置运行模式 release | debug
 	gin.SetMode(core.Config.System.Env)
 
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.LoggerWithFormatter(func(p gin.LogFormatterParams) string {
+		return fmt.Sprintf("[GIN] %s | %d | %s | %s | %s %s\n", p.TimeStamp.Format("2006/01/02 15:04:05"), p.StatusCode, p.Latency, p.ClientIP, p.Method, access.RedactURL(p.Path))
+	}), gin.Recovery())
 
 	//初始化路由
 	router = routers.InitRouter(router, &htmlFS)

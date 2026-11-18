@@ -13,29 +13,31 @@ import (
 	"gorm.io/gorm"
 )
 
-type FilesBases struct{}
-
-func (FilesBases) DataList() (*[]models.FilesBases, error) {
-	return models.FilesBases{}.DataList(core.DBS())
-}
-func (FilesBases) DataListByIds(ids []string) (*[]models.FilesBases, error) {
-	return models.FilesBases{}.DataListByIds(core.DBS(), ids)
-}
-func (FilesBases) InfoById(id string) (*models.FilesBases, error) {
-	return models.FilesBases{}.Info(core.DBS(), id)
+type FilesBases struct {
+	DB *gorm.DB `json:"-"`
 }
 
-func (FilesBases) InfoDetailsById(id string) (*models.FilesBasesDetails, error) {
-	info, err := models.FilesBases{}.InfoDetails(core.DBS(), id)
+func (accountProcessor FilesBases) DataList() (*[]models.FilesBases, error) {
+	return models.FilesBases{}.DataList(accountProcessor.database())
+}
+func (accountProcessor FilesBases) DataListByIds(ids []string) (*[]models.FilesBases, error) {
+	return models.FilesBases{}.DataListByIds(accountProcessor.database(), ids)
+}
+func (accountProcessor FilesBases) InfoById(id string) (*models.FilesBases, error) {
+	return models.FilesBases{}.Info(accountProcessor.database(), id)
+}
+
+func (accountProcessor FilesBases) InfoDetailsById(id string) (*models.FilesBasesDetails, error) {
+	info, err := models.FilesBases{}.InfoDetails(accountProcessor.database(), id)
 	if err != nil {
 		return nil, err
 	}
-	info.FilesBasesSetting.ConfigJsonData, err = models.EffectiveLibraryConfig(core.DBS(), id, "display", info.FilesBasesSetting.ConfigJsonData)
+	info.FilesBasesSetting.ConfigJsonData, err = models.EffectiveLibraryConfig(accountProcessor.database(), id, "display", info.FilesBasesSetting.ConfigJsonData)
 	return info, err
 }
 
-func (FilesBases) GetMainPerformerBasesId(filesBasesID string) (string, error) {
-	relatedPerformerBasesSlc, err := models.FilesRelatedPerformerBases{}.ListByFilesBasesID(core.DBS(), filesBasesID)
+func (accountProcessor FilesBases) GetMainPerformerBasesId(filesBasesID string) (string, error) {
+	relatedPerformerBasesSlc, err := models.FilesRelatedPerformerBases{}.ListByFilesBasesID(accountProcessor.database(), filesBasesID)
 	if err != nil {
 		return "", err
 	}
@@ -48,7 +50,7 @@ func (FilesBases) GetMainPerformerBasesId(filesBasesID string) (string, error) {
 	}
 	return mainID, nil
 }
-func (FilesBases) SetConfigById(id, config, configType string) error {
+func (accountProcessor FilesBases) SetConfigById(id, config, configType string) error {
 	filesBasesSettingModels := models.FilesBasesSetting{
 		FilesBasesID: id,
 	}
@@ -72,13 +74,16 @@ func (FilesBases) SetConfigById(id, config, configType string) error {
 	default:
 		return nil
 	}
-	return models.FilesBasesSetting{}.Update(core.DBS(), id, &filesBasesSettingModels, updateFields)
+	return models.FilesBasesSetting{}.Update(accountProcessor.database(), id, &filesBasesSettingModels, updateFields)
 }
 func (t FilesBases) ConfigById(id, configType string) (string, error) {
-	filesBasesSettingInfo, err := models.FilesBasesSetting{}.InfoByFilesBasesID(core.DBS(), id)
+	filesBasesSettingInfo, err := models.FilesBasesSetting{}.InfoByFilesBasesID(t.database(), id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			err := models.FilesBasesSetting{}.CreateNull(core.DBS(), id)
+			if scope := models.ScopeOf(t.database()); scope != nil && scope.Restricted {
+				return "", nil
+			}
+			err := models.FilesBasesSetting{}.CreateNull(t.database(), id)
 			if err == nil {
 				return t.ConfigById(id, configType)
 			}
@@ -87,19 +92,19 @@ func (t FilesBases) ConfigById(id, configType string) (string, error) {
 	}
 	switch configType {
 	case "filesBases":
-		return models.EffectiveLibraryConfig(core.DBS(), id, "display", filesBasesSettingInfo.ConfigJsonData)
+		return models.EffectiveLibraryConfig(t.database(), id, "display", filesBasesSettingInfo.ConfigJsonData)
 	case "importScanDisk":
-		return models.EffectiveLibraryConfig(core.DBS(), id, "import", filesBasesSettingInfo.ScanDiskJsonData)
+		return models.EffectiveLibraryConfig(t.database(), id, "import", filesBasesSettingInfo.ScanDiskJsonData)
 	case "importNfo":
 		return filesBasesSettingInfo.NfoJsonData, nil
 	case "importSimple":
 		return filesBasesSettingInfo.SimpleJsonData, nil
 	case "scraper":
-		return models.EffectiveLibraryConfig(core.DBS(), id, "scraper", filesBasesSettingInfo.ScraperJsonData)
+		return models.EffectiveLibraryConfig(t.database(), id, "scraper", filesBasesSettingInfo.ScraperJsonData)
 	case "scraperPerformer":
 		return filesBasesSettingInfo.ScraperPerformerJsonData, nil
 	default:
-		return models.EffectiveLibraryConfig(core.DBS(), id, "display", filesBasesSettingInfo.ConfigJsonData)
+		return models.EffectiveLibraryConfig(t.database(), id, "display", filesBasesSettingInfo.ConfigJsonData)
 	}
 }
 
@@ -174,7 +179,7 @@ func (t FilesBases) Config_ScraperPerformer(id string) (datatype.Config_ScraperP
 
 // 设置FilesBases信息
 func (t FilesBases) SetFilesBases(par *datatype.ReqParam_SetFilesBases) error {
-	db := core.DBS()
+	db := t.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		if err := t.updateFilesBasesInfo(tx, par); err != nil {
 			return err
@@ -190,7 +195,7 @@ func (t FilesBases) SetFilesBases(par *datatype.ReqParam_SetFilesBases) error {
 }
 
 // 更新FilesBases信息
-func (FilesBases) updateFilesBasesInfo(tx *gorm.DB, par *datatype.ReqParam_SetFilesBases) error {
+func (accountProcessor FilesBases) updateFilesBasesInfo(tx *gorm.DB, par *datatype.ReqParam_SetFilesBases) error {
 	filesBasesModel := models.FilesBases{
 		ID:     par.ID,
 		Name:   par.Info.Name,
@@ -201,13 +206,13 @@ func (FilesBases) updateFilesBasesInfo(tx *gorm.DB, par *datatype.ReqParam_SetFi
 }
 
 // 更新config配置信息
-func (FilesBases) updateFilesBasesSetting(tx *gorm.DB, filesBasesID, config string) error {
+func (accountProcessor FilesBases) updateFilesBasesSetting(tx *gorm.DB, filesBasesID, config string) error {
 	settingModel := models.FilesBasesSetting{
 		ConfigJsonData: config,
 	}
 	return settingModel.Update(tx, filesBasesID, &settingModel, []string{"config_json_data"})
 }
-func (FilesBases) ClearFilesBasesConfig(tx *gorm.DB, filesBasesID string, fields []datatype.Config_Field) error {
+func (accountProcessor FilesBases) ClearFilesBasesConfig(tx *gorm.DB, filesBasesID string, fields []datatype.Config_Field) error {
 	settingModel := models.FilesBasesSetting{}
 	updateFields := []string{}
 	for _, field := range fields {
@@ -257,7 +262,7 @@ func (t FilesBases) syncPerformerBasesRelations(tx *gorm.DB, par *datatype.ReqPa
 }
 
 // 处理需要更新的关联记录
-func (FilesBases) handleUpdates(tx *gorm.DB, existingMap map[string]models.FilesRelatedPerformerBases, toUpdate []string, mainPerformerID string) error {
+func (accountProcessor FilesBases) handleUpdates(tx *gorm.DB, existingMap map[string]models.FilesRelatedPerformerBases, toUpdate []string, mainPerformerID string) error {
 	for _, id := range toUpdate {
 		item := existingMap[id]
 		isCurrentMain := item.Main
@@ -281,7 +286,7 @@ func (FilesBases) handleUpdates(tx *gorm.DB, existingMap map[string]models.Files
 }
 
 // 删除不再存在的关联
-func (FilesBases) handleDeletes(tx *gorm.DB, existingMap map[string]models.FilesRelatedPerformerBases, toDelete []string) error {
+func (accountProcessor FilesBases) handleDeletes(tx *gorm.DB, existingMap map[string]models.FilesRelatedPerformerBases, toDelete []string) error {
 	if len(toDelete) > 0 {
 		ids := make([]string, len(toDelete))
 		for i, id := range toDelete {
@@ -293,7 +298,7 @@ func (FilesBases) handleDeletes(tx *gorm.DB, existingMap map[string]models.Files
 }
 
 // 新增新的关联
-func (FilesBases) handleAdds(tx *gorm.DB, toAdd []string, filesBasesID string, mainPerformerID string) error {
+func (accountProcessor FilesBases) handleAdds(tx *gorm.DB, toAdd []string, filesBasesID string, mainPerformerID string) error {
 	if len(toAdd) == 0 {
 		return nil
 	}
@@ -310,8 +315,8 @@ func (FilesBases) handleAdds(tx *gorm.DB, toAdd []string, filesBasesID string, m
 	return models.FilesRelatedPerformerBases{}.Creates(tx, &newRecords)
 }
 
-func (FilesBases) Sort(par []datatype.FilesBasesSort) error {
-	db := core.DBS()
+func (accountProcessor FilesBases) Sort(par []datatype.FilesBasesSort) error {
+	db := accountProcessor.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		if len(par) == 0 {
 			return nil
@@ -330,12 +335,12 @@ func (FilesBases) Sort(par []datatype.FilesBasesSort) error {
 	})
 }
 
-func (FilesBases) GetTotal() (int64, error) {
-	return models.FilesBases{}.GetTotal(core.DBS())
+func (accountProcessor FilesBases) GetTotal() (int64, error) {
+	return models.FilesBases{}.GetTotal(accountProcessor.database())
 }
 
 func (t FilesBases) Create(name, mainPerformerBasesId string, relatedPerformerBasesIds []string, followModules ...string) (string, error) {
-	db := core.DBS()
+	db := t.database()
 	id := core.GenerateUniqueID()
 	tagTotal, err := t.GetTotal()
 	if err != nil {
@@ -404,8 +409,8 @@ func (t FilesBases) Create(name, mainPerformerBasesId string, relatedPerformerBa
 // 1. 先确认该文件库下没有资源记录，有资源时直接拒绝删除。
 // 2. 再在同一个事务里清理只属于该文件库的配置、标签分类、定时任务和演员库关联。
 // 3. 最后 Unscoped 删除 filesBases 主记录，确保对用户来说是真正删除而不是软删除。
-func (FilesBases) DeleteByID(id string) error {
-	db := core.DBS()
+func (accountProcessor FilesBases) DeleteByID(id string) error {
+	db := accountProcessor.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		// 资源是文件库最核心的数据。只要还有资源，就不能删除文件库入口，
 		// 否则资源、封面、分集、演员关联等数据都会失去可达的文件库上下文。

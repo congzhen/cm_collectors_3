@@ -2,9 +2,9 @@ package processors
 
 import (
 	"cm_collectors_server/errorMessage"
+	"cm_collectors_server/utils"
 	"errors"
 	"os"
-	"path"
 	"path/filepath"
 	"strings"
 )
@@ -47,7 +47,20 @@ func (t FilesCL) FilesImage(dramaSeriesId, fileName string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	filePath := path.Join(dirPath, fileName)
+	filePath, err := utils.MediaPath(dirPath, fileName)
+	if err != nil {
+		return nil, err
+	}
+	allowed := false
+	for _, ext := range fileExtensions[FilesCL_Image] {
+		if strings.EqualFold(filepath.Ext(filePath), ext) {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return nil, errors.New("仅允许读取图片")
+	}
 	// 检查文件是否存在
 	if _, err := os.Stat(filePath); os.IsNotExist(err) {
 		return nil, errorMessage.WrapError(errorMessage.Err_Resources_Play_Src_Error, errors.New(fileName))

@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/processors"
 	"cm_collectors_server/response"
@@ -13,7 +14,7 @@ type Tag struct{}
 func (Tag) TagData(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
 	includeResourceCount := c.DefaultQuery("includeResourceCount", "true") != "false"
-	tagData, err := processors.Tag{}.TagData(filesBasesId, includeResourceCount)
+	tagData, err := processors.Tag{DB: access.DB(c)}.TagData(filesBasesId, includeResourceCount)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -22,7 +23,7 @@ func (Tag) TagData(c *gin.Context) {
 func (Tag) TagList_FilesBasesId(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
 	includeResourceCount := c.DefaultQuery("includeResourceCount", "true") != "false"
-	tagData, err := processors.Tag{}.TagData(filesBasesId, includeResourceCount)
+	tagData, err := processors.Tag{DB: access.DB(c)}.TagData(filesBasesId, includeResourceCount)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -31,7 +32,7 @@ func (Tag) TagList_FilesBasesId(c *gin.Context) {
 func (Tag) TagList_TagClassId(c *gin.Context) {
 	tagClassId := c.Param("tagClassId")
 	includeResourceCount := c.DefaultQuery("includeResourceCount", "true") != "false"
-	tagList, err := processors.Tag{}.TagListByTagClassId(tagClassId, includeResourceCount)
+	tagList, err := processors.Tag{DB: access.DB(c)}.TagListByTagClassId(tagClassId, includeResourceCount)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -39,7 +40,7 @@ func (Tag) TagList_TagClassId(c *gin.Context) {
 }
 func (Tag) TagClassList(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
-	tagClassList, err := processors.TagClass{}.DataListByFilesBasesId(filesBasesId)
+	tagClassList, err := processors.TagClass{DB: access.DB(c)}.DataListByFilesBasesId(filesBasesId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -50,7 +51,7 @@ func (Tag) CreateTag(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	_, err := processors.Tag{}.Create(&par)
+	_, err := processors.Tag{DB: access.DB(c)}.Create(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -61,7 +62,7 @@ func (Tag) UpdateTag(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Tag{}.Update(&par)
+	err := processors.Tag{DB: access.DB(c)}.Update(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -70,7 +71,7 @@ func (Tag) UpdateTag(c *gin.Context) {
 
 func (Tag) DeleteTag(c *gin.Context) {
 	tagID := c.Param("tagId")
-	err := processors.Tag{}.DeleteTag(tagID)
+	err := processors.Tag{DB: access.DB(c)}.DeleteTag(tagID)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -82,7 +83,7 @@ func (Tag) CreateTagClass(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	_, err := processors.TagClass{}.Create(&par)
+	_, err := processors.TagClass{DB: access.DB(c)}.Create(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -94,7 +95,7 @@ func (Tag) UpdateTagClass(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.TagClass{}.Update(&par)
+	err := processors.TagClass{DB: access.DB(c)}.Update(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -103,7 +104,7 @@ func (Tag) UpdateTagClass(c *gin.Context) {
 
 func (Tag) DeleteTagClass(c *gin.Context) {
 	tagClassID := c.Param("tagClassId")
-	err := processors.TagClass{}.DeleteTagClass(tagClassID)
+	err := processors.TagClass{DB: access.DB(c)}.DeleteTagClass(tagClassID)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -115,7 +116,7 @@ func (Tag) UpdateSort(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Tag{}.TagDataUpdateSort(&par)
+	err := processors.Tag{DB: access.DB(c)}.TagDataUpdateSort(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -126,7 +127,7 @@ func (Tag) ImportTag(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Tag{}.ImportTag(par.FilesBasesID, par.ImportData)
+	err := processors.Tag{DB: access.DB(c)}.ImportTag(par.FilesBasesID, par.ImportData)
 	if err := ResError(c, err); err != nil {
 		return
 	}

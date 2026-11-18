@@ -1,7 +1,7 @@
 package controllers
 
 import (
-	"cm_collectors_server/core"
+	"cm_collectors_server/access"
 	"cm_collectors_server/models"
 	"cm_collectors_server/processors"
 	"cm_collectors_server/response"
@@ -15,7 +15,7 @@ func (CategoryBrowse) Summaries(c *gin.Context) {
 	if ParameterHandleShouldBindJSON(c, &par) != nil {
 		return
 	}
-	data, err := (models.CategoryBrowse{}).Summaries(core.DBS(), par)
+	data, err := (models.CategoryBrowse{}).Summaries(access.DB(c), par)
 	if ResError(c, err) != nil {
 		return
 	}
@@ -26,11 +26,13 @@ func (CategoryBrowse) Members(c *gin.Context) {
 	if ParameterHandleShouldBindJSON(c, &par) != nil {
 		return
 	}
-	data, total, err := (models.CategoryBrowse{}).Members(core.DBS(), par)
+	data, total, err := (models.CategoryBrowse{}).Members(access.DB(c), par)
 	if ResError(c, err) != nil {
 		return
 	}
-	processors.VideoMetadata{}.TriggerForResources(data)
+	if !access.Get(c).Enabled || access.Get(c).Admin {
+		processors.VideoMetadata{}.TriggerForResources(data)
+	}
 	response.OkWithData(gin.H{"dataList": data, "total": total}, c)
 }
 func (CategoryBrowse) Settings(c *gin.Context) {
@@ -41,7 +43,7 @@ func (CategoryBrowse) Settings(c *gin.Context) {
 	if ParameterHandleShouldBindJSON(c, &par) != nil {
 		return
 	}
-	if ResError(c, models.SetCategoryBrowseSettings(core.DBS(), par.FilesBasesID, par.CategoryBrowseSettings)) != nil {
+	if ResError(c, models.SetCategoryBrowseSettings(access.DB(c), par.FilesBasesID, par.CategoryBrowseSettings)) != nil {
 		return
 	}
 	response.OkWithData(true, c)

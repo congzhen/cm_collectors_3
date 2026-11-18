@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/processors"
 	"cm_collectors_server/response"
@@ -14,11 +15,13 @@ type Resource struct{}
 
 func (Resource) Info(c *gin.Context) {
 	resourceId := c.Param("resourceId")
-	resourceInfo, err := processors.Resources{}.Info(resourceId)
+	resourceInfo, err := processors.Resources{DB: access.DB(c)}.Info(resourceId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
-	processors.VideoMetadata{}.TriggerForDetail(resourceInfo)
+	if !access.Get(c).Enabled || access.Get(c).Admin {
+		processors.VideoMetadata{}.TriggerForDetail(resourceInfo)
+	}
 	response.OkWithData(resourceInfo, c)
 }
 
@@ -27,7 +30,7 @@ func (Resource) DataList(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	dataList, total, err := processors.Resources{}.DataList(&par)
+	dataList, total, err := processors.Resources{DB: access.DB(c)}.DataList(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -43,7 +46,7 @@ func (Resource) FileSizeStats(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	stats, err := processors.Resources{}.FileSizeStats(&par)
+	stats, err := processors.Resources{DB: access.DB(c)}.FileSizeStats(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -53,7 +56,7 @@ func (Resource) DataListCasualView(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
 	var quantity int
 	GetUrlParameter_Param(c, "quantity", &quantity)
-	dataList, err := processors.Resources{}.DataListCasualView(filesBasesId, quantity)
+	dataList, err := processors.Resources{DB: access.DB(c)}.DataListCasualView(filesBasesId, quantity)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -63,7 +66,7 @@ func (Resource) DataListHistory(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
 	var quantity int
 	GetUrlParameter_Param(c, "quantity", &quantity)
-	dataList, err := processors.Resources{}.DataListHistory(filesBasesId, quantity)
+	dataList, err := processors.Resources{DB: access.DB(c)}.DataListHistory(filesBasesId, quantity)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -73,7 +76,7 @@ func (Resource) DataListHot(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
 	var quantity int
 	GetUrlParameter_Param(c, "quantity", &quantity)
-	dataList, err := processors.Resources{}.DataListHot(filesBasesId, quantity)
+	dataList, err := processors.Resources{DB: access.DB(c)}.DataListHot(filesBasesId, quantity)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -85,7 +88,7 @@ func (Resource) ListIds(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	dataList, err := processors.Resources{}.DataListByIds(par.Ids)
+	dataList, err := processors.Resources{DB: access.DB(c)}.DataListByIds(par.Ids)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -94,7 +97,7 @@ func (Resource) ListIds(c *gin.Context) {
 func (Resource) DataCountByPerformerId(c *gin.Context) {
 	filesBasesId := c.Param("filesBasesId")
 	performerId := c.Param("performerId")
-	count, err := processors.Resources{}.DataCountByPerformerId(filesBasesId, performerId)
+	count, err := processors.Resources{DB: access.DB(c)}.DataCountByPerformerId(filesBasesId, performerId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -105,7 +108,7 @@ func (Resource) DataCountByPerformerId(c *gin.Context) {
 func (Resource) SampleImages(c *gin.Context) {
 	resourceId := c.Param("resourceId")
 	imagePath := c.Query("q")
-	dataList, err := processors.Resources{}.SampleImages(resourceId, imagePath)
+	dataList, err := processors.Resources{DB: access.DB(c)}.SampleImages(resourceId, imagePath)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -118,7 +121,7 @@ func (Resource) SampleImageData(c *gin.Context) {
 		response.FailWithCode(5, c)
 		return
 	}
-	ext, imageBytes, err := processors.Resources{}.SampleImageBytes(resourceId, imagePath)
+	ext, imageBytes, err := processors.Resources{DB: access.DB(c)}.SampleImageBytes(resourceId, imagePath)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -147,7 +150,7 @@ func (Resource) CreateResource(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	info, err := processors.Resources{}.CreateResource(&par)
+	info, err := processors.Resources{DB: access.DB(c)}.CreateResource(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -160,7 +163,7 @@ func (Resource) UpdateResource(c *gin.Context) {
 	}
 	// 兼容旧客户端：未提交 dramaSeries 表示不修改分集；
 	// 明确提交空数组时切片非 nil，表示清空全部分集。
-	info, err := processors.Resources{}.UpdateResource(&par, par.DramaSeries != nil)
+	info, err := processors.Resources{DB: access.DB(c)}.UpdateResource(&par, par.DramaSeries != nil)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -171,7 +174,7 @@ func (Resource) UpdateResourcePerformer(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	info, err := processors.Resources{}.UpdateResourcePerformer(par.ResourceID, par.Performers)
+	info, err := processors.Resources{DB: access.DB(c)}.UpdateResourcePerformer(par.ResourceID, par.Performers)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -182,7 +185,7 @@ func (Resource) UpdateResourceTag(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	info, err := processors.Resources{}.UpdateResourceTag(par.ResourceID, par.Tags)
+	info, err := processors.Resources{DB: access.DB(c)}.UpdateResourceTag(par.ResourceID, par.Tags)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -193,7 +196,7 @@ func (Resource) BatchSetPerformer(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Resources{}.BatchSetPerformer(par.ResourceIDS, par.PerformersIds)
+	err := processors.Resources{DB: access.DB(c)}.BatchSetPerformer(par.ResourceIDS, par.PerformersIds)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -204,7 +207,7 @@ func (Resource) BatchSetTag(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Resources{}.BatchSetTag(par.Mode, par.ResourceIDS, par.Tags)
+	err := processors.Resources{DB: access.DB(c)}.BatchSetTag(par.Mode, par.ResourceIDS, par.Tags)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -215,7 +218,7 @@ func (Resource) BatchSetStars(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Resources{}.BatchSetStars(par.ResourceIDS, par.Stars)
+	err := processors.Resources{DB: access.DB(c)}.BatchSetStars(par.ResourceIDS, par.Stars)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -226,7 +229,7 @@ func (Resource) PinToTop(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Resources{}.PinToTop(par.ID, par.PinToTopStatus)
+	err := processors.Resources{DB: access.DB(c)}.PinToTop(par.ID, par.PinToTopStatus)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -237,7 +240,7 @@ func (Resource) SwapAddTime(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Resources{}.SwapAddTime(par.ResourceID, par.OtherResourceID)
+	err := processors.Resources{DB: access.DB(c)}.SwapAddTime(par.ResourceID, par.OtherResourceID)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -249,7 +252,7 @@ func (Resource) ListDeletedResource(c *gin.Context) {
 	if idsStr != "" {
 		filesBasesIds = strings.Split(idsStr, ",")
 	}
-	list, err := processors.Resources{}.DataListDeletedResource(filesBasesIds)
+	list, err := processors.Resources{DB: access.DB(c)}.DataListDeletedResource(filesBasesIds)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -257,7 +260,7 @@ func (Resource) ListDeletedResource(c *gin.Context) {
 }
 func (Resource) DeleteResource(c *gin.Context) {
 	resourceId := c.Param("resourceId")
-	err := processors.Resources{}.DeleteResource(resourceId)
+	err := processors.Resources{DB: access.DB(c)}.DeleteResource(resourceId)
 	if err := ResError(c, err); err != nil {
 		return
 	}

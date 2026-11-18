@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/processors"
 	"cm_collectors_server/response"
 
@@ -10,7 +11,7 @@ import (
 type SearchFavorite struct{}
 
 func (SearchFavorite) List(c *gin.Context) {
-	list, err := processors.SearchFavorite{}.List(c.Param("filesBasesId"))
+	list, err := processors.SearchFavorite{DB: access.DB(c)}.List(c.Param("filesBasesId"))
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -22,7 +23,7 @@ func (SearchFavorite) Create(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &input); err != nil {
 		return
 	}
-	favorite, err := processors.SearchFavorite{}.Create(input)
+	favorite, err := processors.SearchFavorite{DB: access.DB(c)}.Create(input)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -34,7 +35,7 @@ func (SearchFavorite) Update(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &input); err != nil {
 		return
 	}
-	favorite, err := processors.SearchFavorite{}.Update(c.Param("id"), input)
+	favorite, err := processors.SearchFavorite{DB: access.DB(c)}.Update(c.Param("id"), input)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -42,7 +43,7 @@ func (SearchFavorite) Update(c *gin.Context) {
 }
 
 func (SearchFavorite) Delete(c *gin.Context) {
-	if err := (processors.SearchFavorite{}).Delete(c.Param("id")); err != nil {
+	if err := (processors.SearchFavorite{DB: access.DB(c)}).Delete(c.Param("id")); err != nil {
 		ResError(c, err)
 		return
 	}

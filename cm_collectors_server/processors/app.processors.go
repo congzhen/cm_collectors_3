@@ -5,9 +5,12 @@ import (
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/models"
 	"fmt"
+	"gorm.io/gorm"
 )
 
 type App struct {
+	DB *gorm.DB `json:"-"`
+
 	AppConfig      datatype.App_Config      `json:"appConfig"`
 	FilesBases     *[]models.FilesBases     `json:"filesBases"`
 	PerformerBases *[]models.PerformerBases `json:"performerBases"`
@@ -26,12 +29,12 @@ func resolveAppearanceStyle() string {
 	return "classic"
 }
 
-func (App) InitData() (*App, error) {
-	filesBases, err := FilesBases{}.DataList()
+func (accountProcessor App) InitData() (*App, error) {
+	filesBases, err := FilesBases{DB: accountProcessor.database()}.DataList()
 	if err != nil {
 		return nil, err
 	}
-	performerBases, err := PerformerBases{}.DataList()
+	performerBases, err := PerformerBases{DB: accountProcessor.database()}.DataList()
 	if err != nil {
 		return nil, err
 	}
@@ -58,7 +61,7 @@ func (App) InitData() (*App, error) {
 	}, nil
 }
 
-func (App) GetConfig() datatype.App_SystemConfig {
+func (accountProcessor App) GetConfig() datatype.App_SystemConfig {
 	config := datatype.App_SystemConfig{
 		App_Config: datatype.App_Config{
 			LogoName:             core.Config.General.LogoName,
@@ -98,7 +101,7 @@ func (App) GetConfig() datatype.App_SystemConfig {
 	return config
 }
 
-func (App) SetConfig(config datatype.App_SystemConfig) error {
+func (accountProcessor App) SetConfig(config datatype.App_SystemConfig) error {
 	if config.LargeMobilePlayer == "" {
 		config.LargeMobilePlayer = "desktop"
 	}
@@ -180,6 +183,6 @@ func (App) SetConfig(config datatype.App_SystemConfig) error {
 	return nil
 }
 
-func (App) ShutdownAllowed() bool {
+func (accountProcessor App) ShutdownAllowed() bool {
 	return core.Config.General.AllowAppCloseServer
 }

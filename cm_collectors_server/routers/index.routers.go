@@ -19,6 +19,7 @@ import (
  */
 func InitRouter(router *gin.Engine, htmlFS *embed.FS) *gin.Engine {
 	router.Use(middleware.UpdateMaintenance())
+	router.Use(middleware.AccountAccess())
 	//设置信任ip
 	router.SetTrustedProxies([]string{"127.0.0.1", "0.0.0.0"})
 
@@ -75,6 +76,14 @@ func HealthCheck(c *gin.Context) {
 
 func publicRouter(router *gin.Engine) {
 	routerGroup := router.Group("/api")
+	routerGroup.GET("/auth/status", controllers.Accounts{}.Status)
+	routerGroup.POST("/auth/login", controllers.Accounts{}.Login)
+	routerGroup.POST("/auth/logout", controllers.Accounts{}.Logout)
+	routerGroup.POST("/auth/password", controllers.Accounts{}.Password)
+	routerGroup.PUT("/auth/theme", controllers.Accounts{}.Theme)
+	routerGroup.POST("/auth/media/:dramaSeriesId", controllers.Accounts{}.Media)
+	routerGroup.GET("/auth/progress/:id", controllers.Accounts{}.Progress)
+	routerGroup.PUT("/auth/progress/:id", controllers.Accounts{}.Progress)
 
 	routerGroup.POST("/login/admin", controllers.Login{}.Admin)
 	routerGroup.GET("/updateSoftConfig", controllers.App{}.GetUpdateSoftConfig)
@@ -147,12 +156,22 @@ func publicRouter(router *gin.Engine) {
 
 	// 添加TVBox相关路由
 	routerGroup.GET("/tvbox/home", controllers.TVBox{}.Home)
+	routerGroup.GET("/tvbox/:tvKey", controllers.TVBox{}.Home)
 	routerGroup.GET("/tvbox/sites/videos", controllers.TVBox{}.Videos)
 	routerGroup.GET("/tvbox/recommend/list", controllers.TvboxRecommend{}.List)
 }
 
 func AdminRouter(router *gin.Engine) {
 	routerGroup := router.Group("/api", middleware.AdminLoginApiMiddleware())
+	routerGroup.GET("/accounts", controllers.Accounts{}.Management)
+	routerGroup.PUT("/accounts/settings", controllers.Accounts{}.Settings)
+	routerGroup.PUT("/accounts/tvbox", controllers.Accounts{}.TVSettings)
+	routerGroup.POST("/accounts/users", controllers.Accounts{}.SaveUser)
+	routerGroup.DELETE("/accounts/users/:id", controllers.Accounts{}.DeleteUser)
+	routerGroup.POST("/accounts/roles", controllers.Accounts{}.SaveRole)
+	routerGroup.DELETE("/accounts/roles/:id", controllers.Accounts{}.DeleteRole)
+	routerGroup.POST("/accounts/subscriptions", controllers.Accounts{}.SaveSubscription)
+	routerGroup.DELETE("/accounts/subscriptions/:id", controllers.Accounts{}.DeleteSubscription)
 	routerGroup.GET("/update/check", controllers.Update{}.Check)
 	routerGroup.GET("/update/status", controllers.Update{}.Status)
 	routerGroup.POST("/update/download", controllers.Update{}.Download)

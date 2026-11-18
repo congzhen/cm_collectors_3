@@ -18,19 +18,21 @@ import (
 	"gorm.io/gorm/clause"
 )
 
-type Performer struct{}
+type Performer struct {
+	DB *gorm.DB `json:"-"`
+}
 
 type PerformerExpand struct {
 	PerformerInfo models.Performer `json:"performerInfo"`
 	PhotoBase64   string           `json:"photoBase64"`
 }
 
-func (Performer) BasicList(performerBasesIds []string, careerPerformer, careerDirector bool) (*[]models.PerformerBasic, error) {
-	return models.Performer{}.BasicList(core.DBS(), performerBasesIds, careerPerformer, careerDirector)
+func (accountProcessor Performer) BasicList(performerBasesIds []string, careerPerformer, careerDirector bool) (*[]models.PerformerBasic, error) {
+	return models.Performer{}.BasicList(accountProcessor.database(), performerBasesIds, careerPerformer, careerDirector)
 }
 
-func (Performer) DataList(performerBasesId string, fetchCount bool, page, limit int, search, star, cup, charIndex, sortMode, countFilesBasesId string, tagIDs []string, tagMatchMode string) (*[]models.Performer, int64, error) {
-	return models.Performer{}.DataList(core.DBS(), performerBasesId, fetchCount, page, limit, search, star, cup, charIndex, sortMode, countFilesBasesId, models.PerformerListTagFilter{TagIDs: tagIDs, MatchMode: tagMatchMode})
+func (accountProcessor Performer) DataList(performerBasesId string, fetchCount bool, page, limit int, search, star, cup, charIndex, sortMode, countFilesBasesId string, tagIDs []string, tagMatchMode string) (*[]models.Performer, int64, error) {
+	return models.Performer{}.DataList(accountProcessor.database(), performerBasesId, fetchCount, page, limit, search, star, cup, charIndex, sortMode, countFilesBasesId, models.PerformerListTagFilter{TagIDs: tagIDs, MatchMode: tagMatchMode})
 }
 
 // DataListByIds 根据提供的演员ID列表获取演员数据列表
@@ -47,8 +49,8 @@ func (Performer) DataList(performerBasesId string, fetchCount bool, page, limit 
 //
 //	*[]models.Performer : 查询到的演员数据列表指针
 //	error : 查询过程中发生的错误信息，如果没有错误则为nil
-func (Performer) DataListByIds(ids []string, ordered bool) (*[]models.Performer, error) {
-	dataList, err := models.Performer{}.DataListByIds(core.DBS(), ids)
+func (accountProcessor Performer) DataListByIds(ids []string, ordered bool) (*[]models.Performer, error) {
+	dataList, err := models.Performer{}.DataListByIds(accountProcessor.database(), ids)
 	if err != nil {
 		return nil, err
 	}
@@ -68,27 +70,27 @@ func (Performer) DataListByIds(ids []string, ordered bool) (*[]models.Performer,
 	return dataList, nil
 }
 
-func (Performer) ListTopPreferredPerformers(preferredIds []string, mainPerformerBasesId string, shieldNoPerformerPhoto bool, limit int, countFilesBasesId string, options ...models.SidebarPerformerOptions) (*[]models.Performer, error) {
-	return models.Performer{}.ListTopPreferredPerformers(core.DBS(), preferredIds, mainPerformerBasesId, shieldNoPerformerPhoto, limit, countFilesBasesId, options...)
+func (accountProcessor Performer) ListTopPreferredPerformers(preferredIds []string, mainPerformerBasesId string, shieldNoPerformerPhoto bool, limit int, countFilesBasesId string, options ...models.SidebarPerformerOptions) (*[]models.Performer, error) {
+	return models.Performer{}.ListTopPreferredPerformers(accountProcessor.database(), preferredIds, mainPerformerBasesId, shieldNoPerformerPhoto, limit, countFilesBasesId, options...)
 }
-func (Performer) SearchScraperFilter(performerBasesId, lastScraperUpdateTime, createdAt, hasPhoto string) (*[]models.PerformerBasic, error) {
-	return models.Performer{}.SearchScraperFilter(core.DBS(), performerBasesId, lastScraperUpdateTime, createdAt, hasPhoto)
+func (accountProcessor Performer) SearchScraperFilter(performerBasesId, lastScraperUpdateTime, createdAt, hasPhoto string) (*[]models.PerformerBasic, error) {
+	return models.Performer{}.SearchScraperFilter(accountProcessor.database(), performerBasesId, lastScraperUpdateTime, createdAt, hasPhoto)
 }
-func (Performer) PhotosByPerformerBasesId_DB(db *gorm.DB, performerBasesId string) ([]string, error) {
+func (accountProcessor Performer) PhotosByPerformerBasesId_DB(db *gorm.DB, performerBasesId string) ([]string, error) {
 	return models.Performer{}.PhotosByPerformerBasesId_DB(db, performerBasesId)
 }
 
-func (Performer) InfoByName(performerBasesID, name string, searchAliasName bool) (*models.Performer, error) {
-	info, err := models.Performer{}.InfoByName(core.DBS(), performerBasesID, name, searchAliasName)
+func (accountProcessor Performer) InfoByName(performerBasesID, name string, searchAliasName bool) (*models.Performer, error) {
+	info, err := models.Performer{}.InfoByName(accountProcessor.database(), performerBasesID, name, searchAliasName)
 	if err != nil && err == gorm.ErrRecordNotFound {
 		err = errorMessage.Err_performer_Not_Found
 	}
 	return info, err
 }
 func (t Performer) InfoByID(id string) (*models.Performer, error) {
-	return t.InfoByID_DB(core.DBS(), id)
+	return t.InfoByID_DB(t.database(), id)
 }
-func (Performer) InfoByID_DB(db *gorm.DB, id string) (*models.Performer, error) {
+func (accountProcessor Performer) InfoByID_DB(db *gorm.DB, id string) (*models.Performer, error) {
 	info, err := models.Performer{}.InfoByID(db, id)
 	if err != nil && err == gorm.ErrRecordNotFound {
 		err = errorMessage.Err_performer_Not_Found
@@ -109,7 +111,7 @@ func (t Performer) PerformerInfoByNameNotFoundCreate(filesBasesId, name, photoBa
 }
 
 func (t Performer) performerInfoForImport(filesBasesId, name, photoBase64 string, matchAlias, autoCreate bool) (*models.Performer, error) {
-	relatedPerformerBases, err := models.FilesRelatedPerformerBases{}.ListByFilesBasesID(core.DBS(), filesBasesId)
+	relatedPerformerBases, err := models.FilesRelatedPerformerBases{}.ListByFilesBasesID(t.database(), filesBasesId)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +151,7 @@ func (t Performer) performerInfoForImport(filesBasesId, name, photoBase64 string
 //
 // 返回值中的 mainPerformerBasesId 用于后续兜底创建演员；searchPerformerBasesIds
 // 则保证主库排在第一位，其它关联库保持原关联顺序。
-func (Performer) performerBasesSearchOrderForImport(relatedPerformerBases []models.FilesRelatedPerformerBases) (string, []string) {
+func (accountProcessor Performer) performerBasesSearchOrderForImport(relatedPerformerBases []models.FilesRelatedPerformerBases) (string, []string) {
 	mainPerformerBasesId := ""
 	for _, related := range relatedPerformerBases {
 		if related.Main {
@@ -171,19 +173,19 @@ func (Performer) performerBasesSearchOrderForImport(relatedPerformerBases []mode
 	return mainPerformerBasesId, searchPerformerBasesIds
 }
 
-func (Performer) RecycleBin(performerBasesId string) (*[]models.Performer, error) {
-	return models.Performer{}.RecycleBin(core.DBS(), performerBasesId)
+func (accountProcessor Performer) RecycleBin(performerBasesId string) (*[]models.Performer, error) {
+	return models.Performer{}.RecycleBin(accountProcessor.database(), performerBasesId)
 }
 
 // 判断演员图片是否存在
-func (Performer) PerformerPhotoExists(performerBasesID, photoName string) bool {
+func (accountProcessor Performer) PerformerPhotoExists(performerBasesID, photoName string) bool {
 	filePath := path.Join(core.Config.System.FilePath, "performerFace", performerBasesID, photoName)
 	_, err := os.Stat(filePath)
 	return err == nil
 }
 
 // getPerformerPhoto 获取演员图片 base64
-func (Performer) GetPerformerPhoto(performerBasesID, photoName string) (string, error) {
+func (accountProcessor Performer) GetPerformerPhoto(performerBasesID, photoName string) (string, error) {
 	if photoName == "" {
 		return "", nil // 如果没有图片名称，则返回空
 	}
@@ -212,7 +214,7 @@ func (Performer) GetPerformerPhoto(performerBasesID, photoName string) (string, 
 func (t Performer) SavePerformerPhoto(par *datatype.ReqParam_PerformerData) (string, error) {
 	return t._savePerformerPhoto(par.Performer.PerformerBasesID, par.PhotoBase64)
 }
-func (Performer) _savePerformerPhoto(performerBasesID, photoBase64 string) (string, error) {
+func (accountProcessor Performer) _savePerformerPhoto(performerBasesID, photoBase64 string) (string, error) {
 	if photoBase64 == "" || performerBasesID == "" {
 		return "", nil // 如果没有图片数据或PerformerBasesID，则不处理
 	}
@@ -239,7 +241,7 @@ func (t Performer) replacePhoto(info models.Performer, photoBase64 string, overw
 	if newPhotoName == "" {
 		return errors.New("头像数据为空")
 	}
-	if err := (models.Performer{}).Update(core.DBS(), &models.Performer{ID: info.ID, Photo: newPhotoName}, []string{"photo"}); err != nil {
+	if err := (models.Performer{}).Update(t.database(), &models.Performer{ID: info.ID, Photo: newPhotoName}, []string{"photo"}); err != nil {
 		_ = t.DeletePerformerPhoto(info.PerformerBasesID, newPhotoName)
 		return err
 	}
@@ -250,7 +252,7 @@ func (t Performer) replacePhoto(info models.Performer, photoBase64 string, overw
 }
 
 // MovePerformerPhoto 迁移表演者图片到新的目录
-func (Performer) MovePerformerPhoto(oldPerformerBasesID, newPerformerBasesID, photoName string) error {
+func (accountProcessor Performer) MovePerformerPhoto(oldPerformerBasesID, newPerformerBasesID, photoName string) error {
 	if photoName == "" {
 		return nil // 如果没有图片名称，则不处理
 	}
@@ -260,7 +262,7 @@ func (Performer) MovePerformerPhoto(oldPerformerBasesID, newPerformerBasesID, ph
 }
 
 // DeletePerformerPhoto 删除旧的表演者图片
-func (Performer) DeletePerformerPhoto(performerBasesID, photoName string) error {
+func (accountProcessor Performer) DeletePerformerPhoto(performerBasesID, photoName string) error {
 	if photoName == "" {
 		return nil // 如果没有旧图片，则不处理
 	}
@@ -274,7 +276,7 @@ func (Performer) DeletePerformerPhoto(performerBasesID, photoName string) error 
 
 // Create 创建新的表演者数据
 func (t Performer) Create(par *datatype.ReqParam_PerformerData) (*models.Performer, error) {
-	db := core.DBS()
+	db := t.database()
 	if err := validatePerformerTagIDs(db, par.Performer.PerformerBasesID, par.TagIDs); err != nil {
 		return nil, err
 	}
@@ -342,7 +344,7 @@ func (t Performer) CreateByModelsPerformer_DB(db *gorm.DB, info *models.Performe
 }
 
 func (t Performer) UpdatePerformerStatus(id string, status bool) error {
-	return models.Performer{}.Update(core.DBS(), &models.Performer{ID: id, Status: status}, []string{"status"})
+	return models.Performer{}.Update(t.database(), &models.Performer{ID: id, Status: status}, []string{"status"})
 }
 
 type PerformerBatchResult struct {
@@ -366,7 +368,7 @@ func normalizePerformerIDs(ids []string) []string {
 	return result
 }
 
-func (Performer) BatchSetStars(ids []string, stars int) (*PerformerBatchResult, error) {
+func (accountProcessor Performer) BatchSetStars(ids []string, stars int) (*PerformerBatchResult, error) {
 	if stars < 0 || stars > 5 {
 		return nil, errors.New("演员评星必须在 0 到 5 之间")
 	}
@@ -374,26 +376,26 @@ func (Performer) BatchSetStars(ids []string, stars int) (*PerformerBatchResult, 
 	if len(ids) == 0 {
 		return nil, errors.New("请选择演员")
 	}
-	result := core.DBS().Model(&models.Performer{}).Where("id IN ? AND status = ?", ids, true).Update("stars", stars)
+	result := accountProcessor.database().Model(&models.Performer{}).Where("id IN ? AND status = ?", ids, true).Update("stars", stars)
 	if result.Error != nil {
 		return nil, result.Error
 	}
 	return &PerformerBatchResult{Updated: result.RowsAffected}, nil
 }
 
-func (Performer) BatchUpdateStatus(ids []string, status bool) (*PerformerBatchResult, error) {
+func (accountProcessor Performer) BatchUpdateStatus(ids []string, status bool) (*PerformerBatchResult, error) {
 	ids = normalizePerformerIDs(ids)
 	if len(ids) == 0 {
 		return nil, errors.New("请选择演员")
 	}
-	result := core.DBS().Model(&models.Performer{}).Where("id IN ?", ids).Update("status", status)
+	result := accountProcessor.database().Model(&models.Performer{}).Where("id IN ?", ids).Update("status", status)
 	if result.Error != nil {
 		return nil, result.Error
 	}
 	return &PerformerBatchResult{Updated: result.RowsAffected}, nil
 }
 
-func (Performer) BatchSetTags(ids, tagIDs []string, performerBasesID, mode string) (*PerformerBatchResult, error) {
+func (accountProcessor Performer) BatchSetTags(ids, tagIDs []string, performerBasesID, mode string) (*PerformerBatchResult, error) {
 	ids = normalizePerformerIDs(ids)
 	tagIDs = normalizePerformerIDs(tagIDs)
 	if len(ids) == 0 {
@@ -405,7 +407,7 @@ func (Performer) BatchSetTags(ids, tagIDs []string, performerBasesID, mode strin
 	if mode != "replace" && len(tagIDs) == 0 {
 		return nil, errors.New("请选择演员标签")
 	}
-	db := core.DBS()
+	db := accountProcessor.database()
 	var performerCount int64
 	if err := db.Model(&models.Performer{}).
 		Where("id IN ? AND performerBases_id = ? AND status = ?", ids, performerBasesID, true).
@@ -449,7 +451,7 @@ func (t Performer) BatchMigrate(ids []string, performerBasesID string) (*Perform
 	if len(ids) == 0 {
 		return nil, errors.New("请选择演员")
 	}
-	db := core.DBS()
+	db := t.database()
 	var targetCount int64
 	if err := db.Model(&models.PerformerBases{}).Where("id = ? AND status = ?", performerBasesID, true).Count(&targetCount).Error; err != nil {
 		return nil, err
@@ -505,7 +507,7 @@ func (t Performer) BatchMigrate(ids []string, performerBasesID string) (*Perform
 
 // Update 更新表演者数据
 func (t Performer) Update(par *datatype.ReqParam_PerformerData) (*models.Performer, error) {
-	db := core.DBS()
+	db := t.database()
 	if err := validatePerformerTagIDs(db, par.Performer.PerformerBasesID, par.TagIDs); err != nil {
 		return nil, err
 	}
@@ -589,7 +591,7 @@ func (t Performer) CreateScraperByModels(id string, dataModels models.Performer,
 		}
 		dataModels.Photo = photoName
 	}
-	db := core.DBS()
+	db := t.database()
 	createdAt := datatype.CustomTime(core.TimeNow())
 	dataModels.ID = id
 	dataModels.KeyWords = utils.PinyinInitials(dataModels.Name + dataModels.AliasName)
@@ -713,7 +715,7 @@ func (t Performer) UpdateScraperByModels(id string, dataModels models.Performer,
 	lastScraperUpdateTime.SetValue(core.TimeNow())
 	dataModels.LastScraperUpdateTime = &lastScraperUpdateTime
 	fieldsToUpdate = append(fieldsToUpdate, "lastScraperUpdateTime")
-	return dataModels.Update(core.DBS(), &dataModels, fieldsToUpdate)
+	return dataModels.Update(t.database(), &dataModels, fieldsToUpdate)
 }
 
 func (t Performer) DeleteByPerformerBasesIds(db *gorm.DB, performerBasesIds []string) error {
@@ -721,7 +723,7 @@ func (t Performer) DeleteByPerformerBasesIds(db *gorm.DB, performerBasesIds []st
 }
 
 func (t Performer) DeleteByID(id string) error {
-	db := core.DBS()
+	db := t.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		info, err := t.InfoByID_DB(tx, id)
 		if err != nil {
@@ -750,7 +752,7 @@ func (t Performer) DeleteByID(id string) error {
 }
 
 func (t Performer) GetDataListPerformerExpand(performerBasesId string) (*[]PerformerExpand, error) {
-	db := core.DBS()
+	db := t.database()
 	list, err := models.Performer{}.DataListByPerformerBasesId(db, performerBasesId)
 	if err != nil {
 		return nil, err
@@ -770,7 +772,7 @@ func (t Performer) GetDataListPerformerExpand(performerBasesId string) (*[]Perfo
 }
 
 func (t Performer) MigratePerformer(performerId string, performerBasesId string) error {
-	db := core.DBS()
+	db := t.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		// 获取演员信息
 		info, err := t.InfoByID_DB(tx, performerId)

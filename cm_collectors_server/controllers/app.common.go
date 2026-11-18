@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/core"
 	"cm_collectors_server/errorMessage"
 	"cm_collectors_server/response"
@@ -225,7 +226,7 @@ func ResError(c *gin.Context, err error) error {
 			line = 0
 		}
 		// 记录错误日志，包括文件名和行号
-		logrus.Errorf("Error:%v; Api:%s; at %s:%d", err, c.Request.URL.String(), file, line)
+		logrus.Errorf("Error:%v; Api:%s; at %s:%d", err, access.RedactURL(c.Request.URL.String()), file, line)
 		response.FailWithMessage(err.Error(), c)
 	}
 	return err

@@ -85,7 +85,7 @@ func (Performer) resourceCountMap(db *gorm.DB, performerIds []string, filesBases
 
 	var list []performerResourceCount
 	if filesBasesId != "" {
-		err := db.Raw(`
+		err := AccessRaw(db, `
 			SELECT performer_id, COUNT(DISTINCT resources_id) AS resourceCount
 			FROM (
 				SELECT resourcesPerformers.performer_id, resourcesPerformers.resources_id
@@ -108,7 +108,7 @@ func (Performer) resourceCountMap(db *gorm.DB, performerIds []string, filesBases
 			return countMap, err
 		}
 	} else {
-		err := db.Raw(`
+		err := AccessRaw(db, `
 			SELECT performer_id, COUNT(DISTINCT resources_id) AS resourceCount
 			FROM (
 				SELECT resourcesPerformers.performer_id, resourcesPerformers.resources_id
@@ -377,7 +377,7 @@ func (t Performer) DataList(db *gorm.DB, performerBasesId string, fetchCount boo
 // using the cheaper page-first batch count path.
 func (Performer) resourceCountSortQuery(db *gorm.DB, performerBasesId, filesBasesId string) *gorm.DB {
 	if filesBasesId != "" {
-		return db.Raw(`
+		return AccessRaw(db, `
 			SELECT performerResources.performer_id, COUNT(*) AS resourceCount
 			FROM (
 				SELECT resourcesPerformers.performer_id, resourcesPerformers.resources_id
@@ -400,7 +400,7 @@ func (Performer) resourceCountSortQuery(db *gorm.DB, performerBasesId, filesBase
 		`, filesBasesId, performerBasesId, filesBasesId, performerBasesId)
 	}
 
-	return db.Raw(`
+	return AccessRaw(db, `
 		SELECT performerResources.performer_id, COUNT(*) AS resourceCount
 		FROM (
 			SELECT resourcesPerformers.performer_id, resourcesPerformers.resources_id

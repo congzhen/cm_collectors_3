@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/models"
 	"cm_collectors_server/processors"
@@ -14,7 +15,7 @@ type Performer struct{}
 
 func (Performer) Info(c *gin.Context) {
 	id := c.Param("id")
-	info, err := processors.Performer{}.InfoByID(id)
+	info, err := processors.Performer{DB: access.DB(c)}.InfoByID(id)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -25,7 +26,7 @@ func (Performer) BasicList(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	dataList, err := processors.Performer{}.BasicList(par.PerformerBasesIds, par.CareerPerformer, par.CareerDirector)
+	dataList, err := processors.Performer{DB: access.DB(c)}.BasicList(par.PerformerBasesIds, par.CareerPerformer, par.CareerDirector)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -40,7 +41,7 @@ func (Performer) DataListByIds(c *gin.Context) {
 	if len(ids) == 0 {
 		response.OkWithData([]any{}, c)
 	}
-	dataList, err := processors.Performer{}.DataListByIds(ids, true)
+	dataList, err := processors.Performer{DB: access.DB(c)}.DataListByIds(ids, true)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -75,7 +76,7 @@ func (Performer) DataList(c *gin.Context) {
 		}
 	}
 	tagMatchMode := c.DefaultQuery("tagMatchMode", "any")
-	dataList, total, err := processors.Performer{}.DataList(performerBasesId, fetchCount, page, limit, search, star, cup, charIndex, sortMode, countFilesBasesId, tagIDs, tagMatchMode)
+	dataList, total, err := processors.Performer{DB: access.DB(c)}.DataList(performerBasesId, fetchCount, page, limit, search, star, cup, charIndex, sortMode, countFilesBasesId, tagIDs, tagMatchMode)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -93,7 +94,7 @@ func (Performer) ListTopPreferredPerformers(c *gin.Context) {
 	}
 	// 常用演员接口也可能出现在某个具体文件库首页，需要按当前文件库统计角标数量。
 	countFilesBasesId := c.Query("countFilesBasesId")
-	dataList, err := processors.Performer{}.ListTopPreferredPerformers(par.PreferredIds, par.MainPerformerBasesId, par.ShieldNoPerformerPhoto, par.Limit, countFilesBasesId, models.SidebarPerformerOptions{SortMode: par.SortMode, RecentDays: par.RecentDays})
+	dataList, err := processors.Performer{DB: access.DB(c)}.ListTopPreferredPerformers(par.PreferredIds, par.MainPerformerBasesId, par.ShieldNoPerformerPhoto, par.Limit, countFilesBasesId, models.SidebarPerformerOptions{SortMode: par.SortMode, RecentDays: par.RecentDays})
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -102,7 +103,7 @@ func (Performer) ListTopPreferredPerformers(c *gin.Context) {
 
 func (Performer) RecycleBin(c *gin.Context) {
 	performerBasesId := c.Param("performerBasesId")
-	dataList, err := processors.Performer{}.RecycleBin(performerBasesId)
+	dataList, err := processors.Performer{DB: access.DB(c)}.RecycleBin(performerBasesId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -114,7 +115,7 @@ func (Performer) CreatePerformer(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	info, err := processors.Performer{}.Create(&par)
+	info, err := processors.Performer{DB: access.DB(c)}.Create(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -125,7 +126,7 @@ func (Performer) UpdatePerformer(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	info, err := processors.Performer{}.Update(&par)
+	info, err := processors.Performer{DB: access.DB(c)}.Update(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -136,7 +137,7 @@ func (Performer) UpdatePerformerStatus(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Performer{}.UpdatePerformerStatus(par.ID, par.Status)
+	err := processors.Performer{DB: access.DB(c)}.UpdatePerformerStatus(par.ID, par.Status)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -148,7 +149,7 @@ func (Performer) BatchSetStars(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	result, err := processors.Performer{}.BatchSetStars(par.PerformerIds, par.Stars)
+	result, err := processors.Performer{DB: access.DB(c)}.BatchSetStars(par.PerformerIds, par.Stars)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -160,7 +161,7 @@ func (Performer) BatchUpdateStatus(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	result, err := processors.Performer{}.BatchUpdateStatus(par.PerformerIds, par.Status)
+	result, err := processors.Performer{DB: access.DB(c)}.BatchUpdateStatus(par.PerformerIds, par.Status)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -172,7 +173,7 @@ func (Performer) BatchSetTags(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	result, err := processors.Performer{}.BatchSetTags(par.PerformerIds, par.TagIds, par.PerformerBasesId, par.Mode)
+	result, err := processors.Performer{DB: access.DB(c)}.BatchSetTags(par.PerformerIds, par.TagIds, par.PerformerBasesId, par.Mode)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -184,7 +185,7 @@ func (Performer) BatchMigrate(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	result, err := processors.Performer{}.BatchMigrate(par.PerformerIds, par.PerformerBasesId)
+	result, err := processors.Performer{DB: access.DB(c)}.BatchMigrate(par.PerformerIds, par.PerformerBasesId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -196,7 +197,7 @@ func (Performer) PerformerBasesUpdate(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.PerformerBases{}.Update(&par)
+	err := processors.PerformerBases{DB: access.DB(c)}.Update(&par)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -205,7 +206,7 @@ func (Performer) PerformerBasesUpdate(c *gin.Context) {
 
 func (Performer) ExportPerformerBases(c *gin.Context) {
 	id := c.Param("id")
-	jsonData, err := processors.PerformerBases{}.Export(id)
+	jsonData, err := processors.PerformerBases{DB: access.DB(c)}.Export(id)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -216,7 +217,7 @@ func (Performer) ImportPerformerBases(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	importNum, err := processors.PerformerBases{}.Import(par.PerformerDatabaseId, par.Content, par.ReconstructId)
+	importNum, err := processors.PerformerBases{DB: access.DB(c)}.Import(par.PerformerDatabaseId, par.Content, par.ReconstructId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -228,11 +229,11 @@ func (Performer) CreatePerformerBases(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	id, err := processors.PerformerBases{}.Create(par.Name)
+	id, err := processors.PerformerBases{DB: access.DB(c)}.Create(par.Name)
 	if err := ResError(c, err); err != nil {
 		return
 	}
-	info, err := processors.PerformerBases{}.InfoById(id)
+	info, err := processors.PerformerBases{DB: access.DB(c)}.InfoById(id)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -243,7 +244,7 @@ func (Performer) CreatePerformerBases(c *gin.Context) {
 // 演员库可能被演员数据和文件库关联关系引用，所以删除前的业务校验放在 processors 层集中处理。
 func (Performer) DeletePerformerBases(c *gin.Context) {
 	id := c.Param("id")
-	err := processors.PerformerBases{}.DeleteByID(id)
+	err := processors.PerformerBases{DB: access.DB(c)}.DeleteByID(id)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -251,7 +252,7 @@ func (Performer) DeletePerformerBases(c *gin.Context) {
 }
 func (Performer) DeletePerformer(c *gin.Context) {
 	id := c.Param("id")
-	err := processors.Performer{}.DeleteByID(id)
+	err := processors.Performer{DB: access.DB(c)}.DeleteByID(id)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -262,7 +263,7 @@ func (Performer) MigratePerformer(c *gin.Context) {
 	if err := ParameterHandleShouldBindJSON(c, &par); err != nil {
 		return
 	}
-	err := processors.Performer{}.MigratePerformer(par.PerformerId, par.PerformerBasesId)
+	err := processors.Performer{DB: access.DB(c)}.MigratePerformer(par.PerformerId, par.PerformerBasesId)
 	if err := ResError(c, err); err != nil {
 		return
 	}

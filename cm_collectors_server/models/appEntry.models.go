@@ -12,7 +12,13 @@ import (
 
 func DB_Init(db *gorm.DB) error {
 	RegJoinTable(db)
-	return AutoDatabase(db)
+	if err := AutoDatabase(db); err != nil {
+		return err
+	}
+	if err := MigrateAccounts(db); err != nil {
+		return err
+	}
+	return RegisterAccessScope(db)
 }
 
 // AutoMigrate 自动迁移数据库表结构，确保数据库中的表与指定的模型结构一致。

@@ -56,7 +56,7 @@ func (Tag) fillResourceCounts(db *gorm.DB, dataList []Tag) error {
 	}
 
 	var counts []tagResourceCount
-	if err := db.Raw(`
+	if err := AccessRaw(db, `
 		SELECT resourcesTags.tag_id, COUNT(DISTINCT resourcesTags.resources_id) AS resourceCount
 		FROM resourcesTags
 		INNER JOIN resources ON resources.id = resourcesTags.resources_id

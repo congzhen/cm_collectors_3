@@ -15,7 +15,9 @@ const (
 	searchFavoriteLimit         = 100
 )
 
-type SearchFavorite struct{}
+type SearchFavorite struct {
+	DB *gorm.DB `json:"-"`
+}
 
 type SearchFavoriteInput struct {
 	FilesBasesID string                       `json:"filesBasesId"`
@@ -26,22 +28,22 @@ type SearchFavoriteUpdateInput struct {
 	SearchData *datatype.ReqParam_SearchData `json:"searchData"`
 }
 
-func (SearchFavorite) List(filesBasesID string) ([]models.SearchFavorite, error) {
+func (accountProcessor SearchFavorite) List(filesBasesID string) ([]models.SearchFavorite, error) {
 	if strings.TrimSpace(filesBasesID) == "" {
 		return nil, errors.New("文件库不能为空")
 	}
-	list, err := (models.SearchFavorite{}).List(core.DBS(), filesBasesID)
+	list, err := (models.SearchFavorite{}).List(accountProcessor.database(), filesBasesID)
 	if err != nil {
 		return nil, err
 	}
 	for i := range list {
 		normalizeSearchFavoriteData(&list[i].SearchData)
-		invalid, err := sanitizeSearchFavoriteConditions(core.DBS(), &list[i].SearchData)
+		invalid, err := sanitizeSearchFavoriteConditions(accountProcessor.database(), &list[i].SearchData)
 		if err != nil {
 			return nil, err
 		}
 		list[i].InvalidConditions = invalid
-		list[i].OptionLabels, err = searchFavoriteOptionLabels(core.DBS(), list[i].SearchData)
+		list[i].OptionLabels, err = searchFavoriteOptionLabels(accountProcessor.database(), list[i].SearchData)
 		if err != nil {
 			return nil, err
 		}
@@ -49,13 +51,13 @@ func (SearchFavorite) List(filesBasesID string) ([]models.SearchFavorite, error)
 	return list, nil
 }
 
-func (SearchFavorite) Create(input SearchFavoriteInput) (*models.SearchFavorite, error) {
+func (accountProcessor SearchFavorite) Create(input SearchFavoriteInput) (*models.SearchFavorite, error) {
 	input.FilesBasesID = strings.TrimSpace(input.FilesBasesID)
 	normalizeSearchFavoriteData(&input.SearchData)
 	if !hasSearchFavoriteConditions(input.SearchData) {
 		return nil, errors.New("当前没有可保存的搜索条件")
 	}
-	db := core.DBS()
+	db := accountProcessor.database()
 	var filesBasesCount int64
 	if err := db.Model(&models.FilesBases{}).Where("id = ?", input.FilesBasesID).Count(&filesBasesCount).Error; err != nil {
 		return nil, err
@@ -85,6 +87,9 @@ func (SearchFavorite) Create(input SearchFavoriteInput) (*models.SearchFavorite,
 		CreatedAt:     now,
 		UpdatedAt:     now,
 	}
+	if scope := models.ScopeOf(db); scope != nil && scope.Personal {
+		favorite.OwnerID = scope.OwnerID
+	}
 	if err := (models.SearchFavorite{}).Create(db, favorite); err != nil {
 		return nil, err
 	}
@@ -95,8 +100,8 @@ func (SearchFavorite) Create(input SearchFavoriteInput) (*models.SearchFavorite,
 	return favorite, nil
 }
 
-func (SearchFavorite) Update(id string, input SearchFavoriteUpdateInput) (*models.SearchFavorite, error) {
-	db := core.DBS()
+func (accountProcessor SearchFavorite) Update(id string, input SearchFavoriteUpdateInput) (*models.SearchFavorite, error) {
+	db := accountProcessor.database()
 	favorite, err := (models.SearchFavorite{}).Get(db, id)
 	if err != nil {
 		return nil, err
@@ -127,11 +132,11 @@ func (SearchFavorite) Update(id string, input SearchFavoriteUpdateInput) (*model
 	return favorite, nil
 }
 
-func (SearchFavorite) Delete(id string) error {
+func (accountProcessor SearchFavorite) Delete(id string) error {
 	if strings.TrimSpace(id) == "" {
 		return errors.New("搜索收藏不能为空")
 	}
-	return (models.SearchFavorite{}).Delete(core.DBS(), id)
+	return (models.SearchFavorite{}).Delete(accountProcessor.database(), id)
 }
 
 func normalizeSearchFavoriteData(data *datatype.ReqParam_SearchData) {

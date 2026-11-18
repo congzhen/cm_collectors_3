@@ -10,33 +10,35 @@ import (
 	"gorm.io/gorm"
 )
 
-type PerformerBases struct{}
-
-func (PerformerBases) DataList() (*[]models.PerformerBases, error) {
-	return models.PerformerBases{}.DataList(core.DBS())
+type PerformerBases struct {
+	DB *gorm.DB `json:"-"`
 }
 
-func (PerformerBases) InfoById(id string) (*models.PerformerBases, error) {
-	return models.PerformerBases{}.InfoById(core.DBS(), id)
+func (accountProcessor PerformerBases) DataList() (*[]models.PerformerBases, error) {
+	return models.PerformerBases{}.DataList(accountProcessor.database())
 }
 
-func (PerformerBases) Update(par *datatype.ReqParam_UpdatePerformerBases) error {
+func (accountProcessor PerformerBases) InfoById(id string) (*models.PerformerBases, error) {
+	return models.PerformerBases{}.InfoById(accountProcessor.database(), id)
+}
+
+func (accountProcessor PerformerBases) Update(par *datatype.ReqParam_UpdatePerformerBases) error {
 	performerBasesModels := models.PerformerBases{
 		ID:     par.ID,
 		Name:   par.Name,
 		Sort:   par.Sort,
 		Status: par.Status,
 	}
-	return performerBasesModels.Update(core.DBS(), &performerBasesModels, []string{"name", "sort", "status"})
+	return performerBasesModels.Update(accountProcessor.database(), &performerBasesModels, []string{"name", "sort", "status"})
 }
 
-func (PerformerBases) GetTotal() (int64, error) {
-	return models.PerformerBases{}.GetTotal(core.DBS())
+func (accountProcessor PerformerBases) GetTotal() (int64, error) {
+	return models.PerformerBases{}.GetTotal(accountProcessor.database())
 }
 
 func (t PerformerBases) Create(name string) (string, error) {
 	id := core.GenerateUniqueID()
-	db := core.DBS()
+	db := t.database()
 	createdAt := datatype.CustomTime(core.TimeNow())
 	tagTotal, err := t.GetTotal()
 	if err != nil {
@@ -56,8 +58,8 @@ func (t PerformerBases) Create(name string) (string, error) {
 // 演员库删除需要同时保护两类数据：
 // 1. 演员记录本身，存在演员时不能删除所属库。
 // 2. 文件库到演员库的关联关系，仍被文件库引用时不能删除，避免文件库配置指向不存在的演员库。
-func (PerformerBases) DeleteByID(id string) error {
-	db := core.DBS()
+func (accountProcessor PerformerBases) DeleteByID(id string) error {
+	db := accountProcessor.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		// 演员库内还有演员时拒绝删除，这是“库内是否还有记录”的核心判断。
 		performerTotal, err := models.Performer{}.CountByPerformerBasesID(tx, id)
@@ -104,8 +106,8 @@ func (PerformerBases) DeleteByID(id string) error {
 	})
 }
 
-func (PerformerBases) Export(id string) (string, error) {
-	dataList, err := Performer{}.GetDataListPerformerExpand(id)
+func (accountProcessor PerformerBases) Export(id string) (string, error) {
+	dataList, err := Performer{DB: accountProcessor.database()}.GetDataListPerformerExpand(id)
 	if err != nil {
 		return "", err
 	}
@@ -115,18 +117,18 @@ func (PerformerBases) Export(id string) (string, error) {
 	}
 	return string(b), nil
 }
-func (PerformerBases) Import(performerDatabaseId, content string, reconstructId bool) (int, error) {
+func (accountProcessor PerformerBases) Import(performerDatabaseId, content string, reconstructId bool) (int, error) {
 	var dataList []PerformerExpand
 	err := json.Unmarshal([]byte(content), &dataList)
 	if err != nil {
 		return 0, err
 	}
-	db := core.DBS()
+	db := accountProcessor.database()
 	var importNum int
 	err = db.Transaction(func(tx *gorm.DB) error {
 		for _, data := range dataList {
 			data.PerformerInfo.PerformerBasesID = performerDatabaseId
-			performerInfo, _ := Performer{}.InfoByID_DB(tx, data.PerformerInfo.ID)
+			performerInfo, _ := Performer{DB: accountProcessor.database()}.InfoByID_DB(tx, data.PerformerInfo.ID)
 			if performerInfo.ID != "" {
 				if reconstructId {
 					data.PerformerInfo.ID = core.GenerateUniqueID()
@@ -134,7 +136,7 @@ func (PerformerBases) Import(performerDatabaseId, content string, reconstructId 
 					continue
 				}
 			}
-			err := Performer{}.CreateByModelsPerformer_DB(tx, &data.PerformerInfo, data.PhotoBase64)
+			err := Performer{DB: accountProcessor.database()}.CreateByModelsPerformer_DB(tx, &data.PerformerInfo, data.PhotoBase64)
 			if err != nil {
 				return err
 			}

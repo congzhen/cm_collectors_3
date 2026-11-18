@@ -1,12 +1,18 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
+	"cm_collectors_server/core"
+	"cm_collectors_server/models"
 	"cm_collectors_server/processors"
 	"cm_collectors_server/response"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/sirupsen/logrus"
@@ -17,6 +23,25 @@ type Play struct{}
 func (Play) PlayUpdate(c *gin.Context) {
 	resourceId := c.Param("resourceId")
 	dramaSeriesId := c.Query("dramaSeriesId")
+	identity := access.Get(c)
+	if identity.Enabled || identity.UserID != "" {
+		if identity.UserID == "" {
+			response.OkWithData(true, c)
+			return
+		}
+		var episode models.ResourcesDramaSeries
+		query := core.DBS().Where("resources_id = ?", resourceId)
+		if dramaSeriesId != "" {
+			query = query.Where("id = ?", dramaSeriesId)
+		}
+		if ResError(c, query.First(&episode).Error) != nil {
+			return
+		}
+		if ResError(c, models.RecordAccountPlayback(core.DBS(), identity.UserID, resourceId, episode.Src, time.Now())) == nil {
+			response.OkWithData(true, c)
+		}
+		return
+	}
 	err := processors.Play{}.PlayUpdate(resourceId, dramaSeriesId)
 	if err := ResError(c, err); err != nil {
 		return
@@ -25,7 +50,8 @@ func (Play) PlayUpdate(c *gin.Context) {
 }
 func (Play) PlayVideoInfo(c *gin.Context) {
 	dramaSeriesId := c.Param("dramaSeriesId")
-	info, err := processors.Play{}.PlayVideoInfo(dramaSeriesId)
+	i := access.Get(c)
+	info, err := (processors.Play{ReadOnly: i.Enabled && !i.Admin}).PlayVideoInfo(dramaSeriesId)
 	if err := ResError(c, err); err != nil {
 		return
 	}
@@ -70,7 +96,7 @@ func (Play) PlayVideoMP4(c *gin.Context) {
 func (Play) VideoSubtitle(c *gin.Context) {
 	dramaSeriesId := c.Param("dramaSeriesId")
 	if err := (processors.VideoSubtitle{}).GetVideoSubtitle(c, dramaSeriesId); err != nil {
-		logrus.Errorf("Video subtitle failed: %v; Api:%s", err, c.Request.URL.String())
+		logrus.Errorf("Video subtitle failed: %v; Api:%s", err, access.RedactURL(c.Request.URL.String()))
 		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"error": "Unable to load subtitle"})
 	}
 }
@@ -83,6 +109,25 @@ func (Play) VideoM3u8(c *gin.Context) {
 		return
 	}
 	// 设置正确的CORS头
+	for _, keyName := range []string{"tvKey", "mediaKey"} {
+		key := c.Query(keyName)
+		if key == "" {
+			continue
+		}
+		lines := strings.Split(string(m3u8Bytes), "\n")
+		for n, line := range lines {
+			if strings.TrimSpace(line) != "" && !strings.HasPrefix(line, "#") {
+				u, e := url.Parse(strings.TrimSpace(line))
+				if e == nil {
+					q := u.Query()
+					q.Set(keyName, key)
+					u.RawQuery = q.Encode()
+					lines[n] = u.String()
+				}
+			}
+		}
+		m3u8Bytes = []byte(strings.Join(lines, "\n"))
+	}
 	c.Header("Access-Control-Allow-Origin", "*")
 	c.Header("Access-Control-Allow-Methods", "GET, OPTIONS")
 	c.Header("Access-Control-Allow-Headers", "Content-Type, Accept, Range")
@@ -115,7 +160,7 @@ func finishVideoM3u8Stream(c *gin.Context, requestContext context.Context, err e
 	}
 	if err != nil && c.Writer.Written() {
 		// Never append a JSON error to an already streaming MPEG-TS response.
-		logrus.Errorf("HLS stream failed: %v; Api:%s", err, c.Request.URL.String())
+		logrus.Errorf("HLS stream failed: %v; Api:%s", err, access.RedactURL(c.Request.URL.String()))
 		c.Abort()
 		return
 	}

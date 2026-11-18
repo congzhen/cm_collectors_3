@@ -12,7 +12,9 @@ import (
 	"gorm.io/gorm"
 )
 
-type Tag struct{}
+type Tag struct {
+	DB *gorm.DB `json:"-"`
+}
 
 type TagData struct {
 	TagClass *[]models.TagClass `json:"tagClass"`
@@ -41,7 +43,7 @@ func (i *importTagItem) UnmarshalJSON(data []byte) error {
 }
 
 func (t Tag) TagData(filesBasesID string, includeResourceCount ...bool) (*TagData, error) {
-	tagClass, err := TagClass{}.DataListByFilesBasesId(filesBasesID)
+	tagClass, err := TagClass{DB: t.database()}.DataListByFilesBasesId(filesBasesID)
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +65,7 @@ func (t Tag) TagListByTagClassId(tagClassId string, includeResourceCount ...bool
 }
 
 func (t Tag) InfoByID(id string) (*models.Tag, error) {
-	info, err := models.Tag{}.InfoByID(core.DBS(), id)
+	info, err := models.Tag{}.InfoByID(t.database(), id)
 	if err != nil && err == gorm.ErrRecordNotFound {
 		err = errorMessage.Err_Tag_Not_Found
 	}
@@ -71,7 +73,7 @@ func (t Tag) InfoByID(id string) (*models.Tag, error) {
 }
 
 func (t Tag) InfoByName(filesBasesID, name string) (*models.Tag, error) {
-	info, err := models.Tag{}.InfoByName(core.DBS(), filesBasesID, name)
+	info, err := models.Tag{}.InfoByName(t.database(), filesBasesID, name)
 	if err != nil && err == gorm.ErrRecordNotFound {
 		err = errorMessage.Err_Tag_Not_Found
 	}
@@ -86,7 +88,7 @@ func (t Tag) InfoByName(filesBasesID, name string) (*models.Tag, error) {
 func (t Tag) TagInfoByNameNotFoundCreate(filesBasesID, name string) (*models.Tag, error) {
 	info, err := t.InfoByName(filesBasesID, name)
 	if err != nil && err == errorMessage.Err_Tag_Not_Found {
-		tagClass, err := TagClass{}.GetFirstTagClassByFilesBasesIDNotFoundCreate(filesBasesID)
+		tagClass, err := TagClass{DB: t.database()}.GetFirstTagClassByFilesBasesIDNotFoundCreate(filesBasesID)
 		if err != nil {
 			return nil, err
 		}
@@ -104,13 +106,13 @@ func (t Tag) TagInfoByNameNotFoundCreate(filesBasesID, name string) (*models.Tag
 }
 
 func (t Tag) TagDataUpdateSort(par *datatype.ReqParam_UpdateTagDataSort) error {
-	db := core.DBS()
+	db := t.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		err := t.TagUpdateSort(tx, &par.TagSort)
 		if err != nil {
 			return err
 		}
-		return TagClass{}.TagClassUpdateSort(tx, &par.TagClassSort)
+		return TagClass{DB: t.database()}.TagClassUpdateSort(tx, &par.TagClassSort)
 	})
 }
 
@@ -130,12 +132,12 @@ func (t Tag) TagUpdateSort(db *gorm.DB, tagSort *[]datatype.TagSort) error {
 	})
 }
 
-func (Tag) TagListByTagClassIds(tagClassIds []string, includeResourceCount ...bool) (*[]models.Tag, error) {
-	return models.Tag{}.DataListByTagClassIds(core.DBS(), tagClassIds, includeResourceCount...)
+func (accountProcessor Tag) TagListByTagClassIds(tagClassIds []string, includeResourceCount ...bool) (*[]models.Tag, error) {
+	return models.Tag{}.DataListByTagClassIds(accountProcessor.database(), tagClassIds, includeResourceCount...)
 }
 
-func (Tag) GetTotalByTagClassID(tagClassID string) (int64, error) {
-	return models.Tag{}.GetTotalByTagClassID(core.DBS(), tagClassID)
+func (accountProcessor Tag) GetTotalByTagClassID(tagClassID string) (int64, error) {
+	return models.Tag{}.GetTotalByTagClassID(accountProcessor.database(), tagClassID)
 }
 
 func (t Tag) ImportTag(filesBasesID string, importDataRaw json.RawMessage) error {
@@ -143,7 +145,7 @@ func (t Tag) ImportTag(filesBasesID string, importDataRaw json.RawMessage) error
 	if err != nil {
 		return err
 	}
-	db := core.DBS()
+	db := t.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		tagData, err := t.TagData(filesBasesID, false)
 		if err != nil {
@@ -167,12 +169,12 @@ func (t Tag) ImportTag(filesBasesID string, importDataRaw json.RawMessage) error
 			if existingTagClass, exists := tagClassMap[oldNameTagClass]; exists {
 				tagClassID = existingTagClass.ID
 				if oldNameTagClass != newNameTagClass {
-					if err := (TagClass{}).UpdateNameByID_DB(tx, existingTagClass.ID, newNameTagClass); err != nil {
+					if err := (TagClass{DB: t.database()}).UpdateNameByID_DB(tx, existingTagClass.ID, newNameTagClass); err != nil {
 						return err
 					}
 				}
 			} else {
-				tagClassID, err = TagClass{}.Create_DB(tx, &datatype.ReqParam_TagClass{
+				tagClassID, err = TagClass{DB: t.database()}.Create_DB(tx, &datatype.ReqParam_TagClass{
 					FilesBasesID: filesBasesID,
 					Name:         newNameTagClass,
 				})
@@ -288,7 +290,7 @@ func (t Tag) ParseTagName(tagName string) (oldName, newName string) {
 }
 
 func (t Tag) Create(par *datatype.ReqParam_Tag) (string, error) {
-	return t.Create_DB(core.DBS(), par)
+	return t.Create_DB(t.database(), par)
 }
 func (t Tag) Create_DB(db *gorm.DB, par *datatype.ReqParam_Tag) (string, error) {
 	tagTotal, err := t.GetTotalByTagClassID(par.TagClassID)
@@ -316,8 +318,8 @@ func (t Tag) Create_DB(db *gorm.DB, par *datatype.ReqParam_Tag) (string, error) 
 	return id, tagModels.Create(db, &tagModels)
 }
 
-func (Tag) Update(tag *datatype.ReqParam_Tag) error {
-	db := core.DBS()
+func (accountProcessor Tag) Update(tag *datatype.ReqParam_Tag) error {
+	db := accountProcessor.database()
 	name := strings.TrimSpace(tag.Name)
 	aiEnabled := true
 	if tag.AIEnabled != nil {
@@ -334,7 +336,7 @@ func (Tag) Update(tag *datatype.ReqParam_Tag) error {
 		Status:        tag.Status,
 	}, []string{"name", "keyWords", "tagClass_id", "aiDescription", "aiEnabled", "sort", "status"})
 }
-func (Tag) UpdateNameAndTagClassIDByID_DB(db *gorm.DB, id, name, tagClassID string) error {
+func (accountProcessor Tag) UpdateNameAndTagClassIDByID_DB(db *gorm.DB, id, name, tagClassID string) error {
 	name = strings.TrimSpace(name)
 	return models.Tag{}.Update(db, &models.Tag{
 		ID:         id,
@@ -344,8 +346,8 @@ func (Tag) UpdateNameAndTagClassIDByID_DB(db *gorm.DB, id, name, tagClassID stri
 	}, []string{"name", "keyWords", "tagClass_id"})
 }
 
-func (Tag) DeleteTag(tagID string) error {
-	db := core.DBS()
+func (accountProcessor Tag) DeleteTag(tagID string) error {
+	db := accountProcessor.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		//删除tag
 		err := models.Tag{}.DeleteById(tx, tagID)
@@ -361,10 +363,10 @@ func (Tag) DeleteTag(tagID string) error {
 	})
 }
 
-func (Tag) DeleteTagByTagClassSlc(db *gorm.DB, tagClassSlc []string) error {
+func (accountProcessor Tag) DeleteTagByTagClassSlc(db *gorm.DB, tagClassSlc []string) error {
 	return models.Tag{}.DeleteTagByTagClassSlc(db, tagClassSlc)
 }
 
-func (Tag) UpdateHot(db *gorm.DB, ids []string) error {
+func (accountProcessor Tag) UpdateHot(db *gorm.DB, ids []string) error {
 	return models.Tag{}.UpdateHot(db, ids)
 }

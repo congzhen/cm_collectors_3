@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/errorMessage"
 	"cm_collectors_server/processors"
@@ -71,7 +72,7 @@ func (Scraper) SearchScraperPerformer(c *gin.Context) {
 		response.FailWithMessage(err.Error(), c)
 		return
 	}
-	datalist, err := processors.Performer{}.SearchScraperFilter(par.PerformerBasesId, par.Config.LastScraperUpdateTime, par.Config.CreatedAt, par.Config.HasPhoto)
+	datalist, err := processors.Performer{DB: access.DB(c)}.SearchScraperFilter(par.PerformerBasesId, par.Config.LastScraperUpdateTime, par.Config.CreatedAt, par.Config.HasPhoto)
 	if err != nil {
 		response.FailWithMessage(err.Error(), c)
 		return

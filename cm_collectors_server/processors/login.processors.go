@@ -1,6 +1,7 @@
 package processors
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/core"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/utils"
@@ -15,7 +16,14 @@ func (t Login) AdminLogin(pwd string) (string, error) {
 	if pwd != core.Config.General.AdminPassword {
 		return "", fmt.Errorf("管理员密码错误")
 	}
-	return t.generateLoginJWT("admin", datatype.ENUM_UserType_Admin)
+	s, err := access.Settings(core.DBS())
+	if err != nil {
+		return "", err
+	}
+	if s.Enabled {
+		return "", errors.New("请使用用户系统登录")
+	}
+	return t.generateLoginJWT(fmt.Sprintf("admin:%d", s.Revision), datatype.ENUM_UserType_Admin)
 }
 
 func (Login) generateLoginJWT(userId string, userType datatype.UserType) (string, error) {

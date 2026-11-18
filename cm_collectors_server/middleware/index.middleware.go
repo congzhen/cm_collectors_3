@@ -1,10 +1,12 @@
 package middleware
 
 import (
+	"cm_collectors_server/access"
 	"cm_collectors_server/core"
 	"cm_collectors_server/datatype"
 	"cm_collectors_server/processors"
 	"cm_collectors_server/response"
+	"fmt"
 	"net/url"
 
 	"github.com/gin-gonic/gin"
@@ -34,6 +36,14 @@ func getSourceDomain(c *gin.Context) string {
 // 如果验证失败，将中断请求并返回权限错误
 func AdminLoginApiMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
+		if identity := access.Get(c); identity.Enabled || identity.SubscriptionID != "" {
+			if !identity.Admin || !identity.Authenticated || identity.MustChangePassword {
+				c.AbortWithStatus(403)
+				return
+			}
+			c.Next()
+			return
+		}
 		// 如果未启用管理员登录验证，则直接跳过验证
 		if core.Config.General.IsAdminLogin == false {
 			c.Next()
@@ -61,6 +71,12 @@ func AdminLoginApiMiddleware() gin.HandlerFunc {
 		// 解析token并验证用户类型是否为管理员
 		adminToken, err := processors.Login{}.JWTParseToken(adminTokenString)
 		if err != nil || adminToken.UserType != datatype.ENUM_UserType_Admin {
+			response.FailPermissions(c)
+			c.Abort()
+			return
+		}
+		settings, settingsErr := access.Settings(access.RootDB(c))
+		if settingsErr != nil || (settings.Revision > 0 && adminToken.UserId != fmt.Sprintf("admin:%d", settings.Revision)) {
 			response.FailPermissions(c)
 			c.Abort()
 			return

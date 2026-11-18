@@ -1,7 +1,7 @@
 package controllers
 
 import (
-	"cm_collectors_server/core"
+	"cm_collectors_server/access"
 	"cm_collectors_server/models"
 	"cm_collectors_server/response"
 	"github.com/gin-gonic/gin"
@@ -15,7 +15,7 @@ type resourceGroupMutation struct {
 }
 
 func (ResourceGroups) Info(c *gin.Context) {
-	data, err := (models.ResourceGroups{}).Info(core.DBS(), c.Param("filesBasesId"), c.Param("groupId"))
+	data, err := (models.ResourceGroups{}).Info(access.DB(c), c.Param("filesBasesId"), c.Param("groupId"))
 	if ResError(c, err) != nil {
 		return
 	}
@@ -32,7 +32,7 @@ func (ResourceGroups) Summaries(c *gin.Context) {
 	if ParameterHandleShouldBindJSON(c, &par) != nil {
 		return
 	}
-	data, total, err := (models.ResourceGroups{}).Summaries(core.DBS(), par.FilesBasesID, par.GroupIDs, par.Search, par.Page, par.Limit)
+	data, total, err := (models.ResourceGroups{}).Summaries(access.DB(c), par.FilesBasesID, par.GroupIDs, par.Search, par.Page, par.Limit)
 	if ResError(c, err) != nil {
 		return
 	}
@@ -47,15 +47,15 @@ func (ResourceGroups) Mutate(c *gin.Context) {
 	id := par.GroupID
 	switch c.Param("action") {
 	case "create":
-		id, err = (models.ResourceGroups{}).Create(core.DBS(), par.FilesBasesID, par.ResourceIDs)
+		id, err = (models.ResourceGroups{}).Create(access.DB(c), par.FilesBasesID, par.ResourceIDs)
 	case "add":
-		err = (models.ResourceGroups{}).Add(core.DBS(), par.FilesBasesID, id, par.ResourceIDs)
+		err = (models.ResourceGroups{}).Add(access.DB(c), par.FilesBasesID, id, par.ResourceIDs)
 	case "remove":
-		err = (models.ResourceGroups{}).Remove(core.DBS(), par.FilesBasesID, id, par.ResourceIDs)
+		err = (models.ResourceGroups{}).Remove(access.DB(c), par.FilesBasesID, id, par.ResourceIDs)
 	case "reorder":
-		err = (models.ResourceGroups{}).Reorder(core.DBS(), par.FilesBasesID, id, par.ResourceIDs)
+		err = (models.ResourceGroups{}).Reorder(access.DB(c), par.FilesBasesID, id, par.ResourceIDs)
 	case "dissolve":
-		err = (models.ResourceGroups{}).Dissolve(core.DBS(), par.FilesBasesID, id)
+		err = (models.ResourceGroups{}).Dissolve(access.DB(c), par.FilesBasesID, id)
 	default:
 		c.AbortWithStatus(404)
 		return
@@ -73,7 +73,7 @@ func (ResourceGroups) SetDisplay(c *gin.Context) {
 	if ParameterHandleShouldBindJSON(c, &par) != nil {
 		return
 	}
-	if err := models.SetResourceGroupDisplay(core.DBS(), par.FilesBasesID, *par.Enabled); ResError(c, err) != nil {
+	if err := models.SetResourceGroupDisplay(access.DB(c), par.FilesBasesID, *par.Enabled); ResError(c, err) != nil {
 		return
 	}
 	response.OkWithData(true, c)

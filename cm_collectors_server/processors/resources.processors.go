@@ -17,64 +17,66 @@ import (
 	"gorm.io/gorm"
 )
 
-type Resources struct{}
+type Resources struct {
+	DB *gorm.DB `json:"-"`
+}
 
-func (Resources) DataList(par *datatype.ReqParam_ResourcesList) (*[]models.Resources, int64, error) {
-	dataList, total, err := models.Resources{}.DataList(core.DBS(), par)
-	if err == nil {
+func (accountProcessor Resources) DataList(par *datatype.ReqParam_ResourcesList) (*[]models.Resources, int64, error) {
+	dataList, total, err := models.Resources{}.DataList(accountProcessor.database(), par)
+	if err == nil && mayCollectMetadata(accountProcessor.database()) {
 		// 是否补齐当前页由统一视频信息采集设置控制，接口不等待后台 FFprobe。
 		VideoMetadata{}.TriggerForResources(dataList)
 	}
 	return dataList, total, err
 }
 
-func (Resources) FileSizeStats(par *datatype.ReqParam_ResourceFileSizeStats) (*datatype.ResourceFileSizeStats, error) {
-	return (models.Resources{}).FileSizeStats(core.DBS(), par, CurrentVideoMetadataVersion)
+func (accountProcessor Resources) FileSizeStats(par *datatype.ReqParam_ResourceFileSizeStats) (*datatype.ResourceFileSizeStats, error) {
+	return (models.Resources{}).FileSizeStats(accountProcessor.database(), par, CurrentVideoMetadataVersion)
 }
 
 // 获取随机的指定数量的记录
-func (Resources) DataListCasualView(filesBasesId string, quantity int) (*[]models.Resources, error) {
-	dataList, err := models.Resources{}.DataListCasualView(core.DBS(), filesBasesId, quantity)
-	if err == nil {
+func (accountProcessor Resources) DataListCasualView(filesBasesId string, quantity int) (*[]models.Resources, error) {
+	dataList, err := models.Resources{}.DataListCasualView(accountProcessor.database(), filesBasesId, quantity)
+	if err == nil && mayCollectMetadata(accountProcessor.database()) {
 		VideoMetadata{}.TriggerForResources(dataList)
 	}
 	return dataList, err
 }
 
 // 获取指定数量的历史记录
-func (Resources) DataListHistory(filesBasesId string, quantity int) (*[]models.Resources, error) {
-	dataList, err := models.Resources{}.DataListHistory(core.DBS(), filesBasesId, quantity)
-	if err == nil {
+func (accountProcessor Resources) DataListHistory(filesBasesId string, quantity int) (*[]models.Resources, error) {
+	dataList, err := models.Resources{}.DataListHistory(accountProcessor.database(), filesBasesId, quantity)
+	if err == nil && mayCollectMetadata(accountProcessor.database()) {
 		VideoMetadata{}.TriggerForResources(dataList)
 	}
 	return dataList, err
 }
 
 // 获取指定数量的最热记录
-func (Resources) DataListHot(filesBasesId string, quantity int) (*[]models.Resources, error) {
-	dataList, err := models.Resources{}.DataListHot(core.DBS(), filesBasesId, quantity)
-	if err == nil {
+func (accountProcessor Resources) DataListHot(filesBasesId string, quantity int) (*[]models.Resources, error) {
+	dataList, err := models.Resources{}.DataListHot(accountProcessor.database(), filesBasesId, quantity)
+	if err == nil && mayCollectMetadata(accountProcessor.database()) {
 		VideoMetadata{}.TriggerForResources(dataList)
 	}
 	return dataList, err
 }
-func (Resources) DataListByIds(ids []string) (*[]models.Resources, error) {
-	return models.Resources{}.DataListByIds(core.DBS(), ids)
+func (accountProcessor Resources) DataListByIds(ids []string) (*[]models.Resources, error) {
+	return models.Resources{}.DataListByIds(accountProcessor.database(), ids)
 }
 
-func (Resources) DataListAll(page, limit int) (*[]models.Resources, error) {
-	return models.Resources{}.DataListAll(core.DBS(), page, limit)
+func (accountProcessor Resources) DataListAll(page, limit int) (*[]models.Resources, error) {
+	return models.Resources{}.DataListAll(accountProcessor.database(), page, limit)
 }
 
-func (Resources) DataListAllSearch(searchText string, page, limit int) (*[]models.Resources, int64, error) {
-	return models.Resources{}.DataListAllSearch(core.DBS(), searchText, page, limit)
+func (accountProcessor Resources) DataListAllSearch(searchText string, page, limit int) (*[]models.Resources, int64, error) {
+	return models.Resources{}.DataListAllSearch(accountProcessor.database(), searchText, page, limit)
 }
 
-func (Resources) DataCountByPerformerId(filesBasesId, performerId string) (int64, error) {
-	return models.Resources{}.DataCountByPerformerId(core.DBS(), filesBasesId, performerId)
+func (accountProcessor Resources) DataCountByPerformerId(filesBasesId, performerId string) (int64, error) {
+	return models.Resources{}.DataCountByPerformerId(accountProcessor.database(), filesBasesId, performerId)
 }
 
-func (Resources) CoverPosterSlcByFilesBasesID_DB(db *gorm.DB, filesBases_id string) ([]string, error) {
+func (accountProcessor Resources) CoverPosterSlcByFilesBasesID_DB(db *gorm.DB, filesBases_id string) ([]string, error) {
 	return models.Resources{}.CoverPosterSlcByFilesBasesID(db, filesBases_id)
 }
 
@@ -113,8 +115,8 @@ func (t Resources) DataListDeletedResource(filesBasesIds []string) (*[]models.Re
 	return t.DataListByIds(deletedResourceIDS)
 }
 
-func (Resources) Info(id string) (*models.Resources, error) {
-	info, err := models.Resources{}.Info(core.DBS(), id)
+func (accountProcessor Resources) Info(id string) (*models.Resources, error) {
+	info, err := models.Resources{}.Info(accountProcessor.database(), id)
 	if err == nil && info.ID == "" || err == gorm.ErrRecordNotFound {
 		err = errorMessage.Err_Resources_Not_Found
 		return info, err
@@ -122,7 +124,7 @@ func (Resources) Info(id string) (*models.Resources, error) {
 	return info, nil
 }
 
-func (Resources) SampleImages(id, imagePath string) ([]string, error) {
+func (accountProcessor Resources) SampleImages(id, imagePath string) ([]string, error) {
 	var decodedImagePath = ""
 	var err error
 	if imagePath != "" {
@@ -142,7 +144,10 @@ func (Resources) SampleImages(id, imagePath string) ([]string, error) {
 
 	fullImagesPath := utils.GetDirPathFromFilePath(firstDramaSeries.Src)
 	if decodedImagePath != "" {
-		fullImagesPath = path.Join(fullImagesPath, decodedImagePath)
+		fullImagesPath, err = utils.MediaPath(fullImagesPath, decodedImagePath)
+		if err != nil {
+			return nil, err
+		}
 	}
 	imagePaths, err := utils.GetFilesByExtensions([]string{fullImagesPath}, utils.FileImageExtensions, false)
 	newImagePaths := make([]string, len(imagePaths))
@@ -152,7 +157,7 @@ func (Resources) SampleImages(id, imagePath string) ([]string, error) {
 	}
 	return newImagePaths, nil
 }
-func (Resources) SampleImageBytes(id, imagePath string) (string, []byte, error) {
+func (accountProcessor Resources) SampleImageBytes(id, imagePath string) (string, []byte, error) {
 	decodedImagePath, err := url.QueryUnescape(imagePath)
 	if err != nil {
 		return "", nil, err
@@ -166,14 +171,27 @@ func (Resources) SampleImageBytes(id, imagePath string) (string, []byte, error) 
 		return "", nil, fmt.Errorf("图片不存在")
 	}
 	folderPath := utils.GetDirPathFromFilePath(firstDramaSeries.Src)
-	fullImagePath := path.Join(folderPath, cleanPath)
+	fullImagePath, err := utils.MediaPath(folderPath, decodedImagePath)
+	if err != nil {
+		return "", nil, err
+	}
 	ext := utils.FileExt(cleanPath)
+	allowed := false
+	for _, imageExt := range utils.FileImageExtensions {
+		if strings.EqualFold(ext, imageExt) {
+			allowed = true
+			break
+		}
+	}
+	if !allowed {
+		return "", nil, fmt.Errorf("仅允许读取图片")
+	}
 	imageBytes, err := utils.ReadFile(fullImagePath)
 	return ext, imageBytes, err
 }
 
 func (t Resources) CreateResource(par *datatype.ReqParam_Resource) (*models.Resources, error) {
-	dbs := core.DBS()
+	dbs := t.database()
 	var id string
 	err := dbs.Transaction(func(tx *gorm.DB) error {
 		var err error
@@ -196,7 +214,7 @@ func (t Resources) CreateResource(par *datatype.ReqParam_Resource) (*models.Reso
 }
 
 func (t Resources) UpdateResource(par *datatype.ReqParam_Resource, setResourcesDramaSeries bool) (*models.Resources, error) {
-	dbs := core.DBS()
+	dbs := t.database()
 	var id string
 	err := dbs.Transaction(func(tx *gorm.DB) error {
 		var err error
@@ -218,7 +236,7 @@ func (t Resources) UpdateResource(par *datatype.ReqParam_Resource, setResourcesD
 	return committedResourceResult(info, err)
 }
 func (t Resources) UpdateResourcePerformer(resourceID string, performers []string) (*models.Resources, error) {
-	db := core.DBS()
+	db := t.database()
 	err := ResourcesPerformers{}.SetResourcesPerformers(db, resourceID, performers)
 	if err != nil {
 		return nil, err
@@ -227,7 +245,7 @@ func (t Resources) UpdateResourcePerformer(resourceID string, performers []strin
 	return t.Info(resourceID)
 }
 func (t Resources) UpdateResourceTag(resourceID string, tags []string) (*models.Resources, error) {
-	dbs := core.DBS()
+	dbs := t.database()
 	err := ResourcesTags{}.SetResourcesTag(dbs, resourceID, tags)
 	if err != nil {
 		return nil, err
@@ -245,7 +263,7 @@ func (t Resources) UpdateResourceTag(resourceID string, tags []string) (*models.
 // 返回值:
 //   - error: 操作成功时返回nil，失败时返回错误信息
 func (t Resources) BatchSetPerformer(resourceIds, performersIds []string) error {
-	db := core.DBS()
+	db := t.database()
 	err := db.Transaction(func(tx *gorm.DB) error {
 		// 遍历每个资源ID，处理其表演者关系
 		for _, resourceId := range resourceIds {
@@ -285,7 +303,7 @@ func (t Resources) BatchSetPerformer(resourceIds, performersIds []string) error 
 	return err
 }
 func (t Resources) BatchSetTag(mode string, resourceIDS, tags []string) error {
-	db := core.DBS()
+	db := t.database()
 	err := db.Transaction(func(tx *gorm.DB) error {
 		for _, resourceId := range resourceIDS {
 
@@ -340,7 +358,7 @@ func (t Resources) BatchSetStars(resourceIDS []string, stars int) error {
 	if stars < 0 || stars > 5 {
 		return fmt.Errorf("stars must be between 0 and 5")
 	}
-	err := core.DBS().Model(&models.Resources{}).Where("id IN ?", resourceIDS).Update("stars", stars).Error
+	err := t.database().Model(&models.Resources{}).Where("id IN ?", resourceIDS).Update("stars", stars).Error
 	if err == nil {
 		AutoBackup{}.RecordResourceChanges(uniqueStringCount(resourceIDS))
 	}
@@ -351,7 +369,7 @@ func (t Resources) PinToTop(resourceId string, pinToTopStatus bool) error {
 	if pinToTopStatus {
 		pinToTopValue = core.NowTimeStampMilli()
 	}
-	db := core.DBS()
+	db := t.database()
 	resourceModels := models.Resources{
 		ID:       resourceId,
 		PinToTop: pinToTopValue,
@@ -363,8 +381,8 @@ func (t Resources) PinToTop(resourceId string, pinToTopStatus bool) error {
 	return err
 }
 
-func (Resources) SwapAddTime(resourceID, otherResourceID string) error {
-	err := (models.Resources{}).SwapAddTime(core.DBS(), resourceID, otherResourceID)
+func (accountProcessor Resources) SwapAddTime(resourceID, otherResourceID string) error {
+	err := (models.Resources{}).SwapAddTime(accountProcessor.database(), resourceID, otherResourceID)
 	if err == nil {
 		AutoBackup{}.RecordResourceChanges(2)
 	}
@@ -375,7 +393,7 @@ func (t Resources) DeleteResource(resourceId string) error {
 	if err != nil {
 		return err
 	}
-	db := core.DBS()
+	db := t.database()
 	var momentIDs []string
 	err = func() error {
 		resourceMomentWriteMutex.Lock()
@@ -467,7 +485,7 @@ func (t Resources) DeleteByFilesBasesID(db *gorm.DB, filesBases_id string, cover
 	})
 }
 
-func (Resources) SetResources(db *gorm.DB, resourceID string, par *datatype.ReqParam_Resource, setResourcesDramaSeries bool) error {
+func (accountProcessor Resources) SetResources(db *gorm.DB, resourceID string, par *datatype.ReqParam_Resource, setResourcesDramaSeries bool) error {
 	return db.Transaction(func(tx *gorm.DB) error {
 		err := ResourcesPerformers{}.SetResourcesPerformers(tx, resourceID, par.Performers)
 		if err != nil {
@@ -504,8 +522,8 @@ func (Resources) SetResources(db *gorm.DB, resourceID string, par *datatype.ReqP
 	})
 }
 
-func (Resources) UpdateResourcePlay(resourceInfo *models.Resources, lastPlayFile string) error {
-	db := core.DBS()
+func (accountProcessor Resources) UpdateResourcePlay(resourceInfo *models.Resources, lastPlayFile string) error {
+	db := accountProcessor.database()
 	return db.Transaction(func(tx *gorm.DB) error {
 		err := models.RecordResourcePlay(tx, resourceInfo.ID, lastPlayFile, core.TimeNow())
 		if err != nil {
@@ -515,7 +533,7 @@ func (Resources) UpdateResourcePlay(resourceInfo *models.Resources, lastPlayFile
 		for _, tag := range resourceInfo.Tags {
 			tagIds = append(tagIds, tag.ID)
 		}
-		err = Tag{}.UpdateHot(tx, tagIds)
+		err = Tag{DB: accountProcessor.database()}.UpdateHot(tx, tagIds)
 		if err != nil {
 			return err
 		}
@@ -523,7 +541,7 @@ func (Resources) UpdateResourcePlay(resourceInfo *models.Resources, lastPlayFile
 	})
 }
 
-func (Resources) SaveResourcePhoto(par *datatype.ReqParam_Resource) (string, error) {
+func (accountProcessor Resources) SaveResourcePhoto(par *datatype.ReqParam_Resource) (string, error) {
 	if par.PhotoBase64 == "" || par.Resource.FilesBasesID == "" {
 		return "", nil // 如果没有图片数据或PerformerBasesID，则不处理
 	}
@@ -538,7 +556,7 @@ func (Resources) SaveResourcePhoto(par *datatype.ReqParam_Resource) (string, err
 	}
 	return photoName, nil
 }
-func (Resources) DeleteResourcePhoto(filesBasesID, photoName string) error {
+func (accountProcessor Resources) DeleteResourcePhoto(filesBasesID, photoName string) error {
 	if photoName == "" {
 		return nil // 如果没有旧图片，则不处理
 	}
