@@ -1,10 +1,11 @@
 <template>
-  <dialogCommon ref="dialogCommonRef" title="云播提示" @submit="handleConfirm" width="500px" :footer="true"
+  <dialogCommon ref="dialogCommonRef" title="云播提示" @submit="handleConfirm" @close="cancelPending" width="500px" :footer="true"
     btnSubmitTitle="确定" btnCloseTitle="取消">
     <div class="play-cloud-check-content">
       <p>即将进行云播，请确保已安装云播插件。</p>
       <p>云播插件下载地址：<a @click="handleDownloadClick">{{ playCloudPluginDownloadUrl }}</a></p>
 
+      <p>新版插件可为 PotPlayer、mpv 和 VLC 自动加载同名或中文外挂字幕。未找到字幕时照常播放。</p>
       <div class="play-cloud-mode">
         <label>云播方式：</label>
         <el-radio-group v-model="playCloudMode" size="small" @change="setPlayCloudMode">
@@ -23,7 +24,7 @@
 </template>
 
 <script lang="ts" setup>
-import { ref } from 'vue';
+import { onBeforeUnmount, ref } from 'vue';
 import dialogCommon from '../com/dialog/dialog-common.vue';
 import { setPlayCloudCheckComplete } from '../../common/play';
 import type { T_VideoPlayMode } from '@/dataType/app.dataType';
@@ -49,7 +50,15 @@ const init = (_dramaSeriesId: string) => {
   playCloudMode.value = getPlayCloudMode()
 };
 
+let launch = new AbortController();
+const cancelPending = () => {
+  launch.abort();
+  launch = new AbortController();
+};
+onBeforeUnmount(cancelPending);
+
 const setPlayCloudMode = (mode: T_VideoPlayMode) => {
+  cancelPending();
   localStorage.setItem(CLOUD_PLAYER_MODE_KEY, mode)
 
 }
@@ -65,9 +74,12 @@ const handleConfirm = async () => {
   if (noPromptChecked.value) {
     setPlayCloudCheckComplete();
   }
-  await playCloud(dramaSeriesId.value, playCloudMode.value);
+  const id = dramaSeriesId.value;
+  const mode = playCloudMode.value;
+  const { signal } = launch;
+  if (!await playCloud(id, mode, signal) || signal.aborted) return;
   if (callbackFunction.value) {
-    callbackFunction.value(playCloudMode.value);
+    callbackFunction.value(mode);
   }
   dialogCommonRef.value?.close();
 };
@@ -83,12 +95,15 @@ const open = (_dramaSeriesId: string, fn?: (mode: T_VideoPlayMode) => void) => {
     ElMessage.warning('云播功能未启用');
     return;
   }
-  init(_dramaSeriesId);
-  if (fn) {
-    callbackFunction.value = fn;
+  const config = store.appStoreData.appConfig;
+  // 跳过弹窗时复用同一播放请求，让 playCloud 合并重复点击。
+  if (!config.closePlayCloudDialog || dramaSeriesId.value !== _dramaSeriesId || playCloudMode.value !== config.playCloudMode) {
+    cancelPending();
   }
-  if (store.appStoreData.appConfig.closePlayCloudDialog) {
-    playCloudMode.value = store.appStoreData.appConfig.playCloudMode
+  init(_dramaSeriesId);
+  callbackFunction.value = fn ?? null;
+  if (config.closePlayCloudDialog) {
+    playCloudMode.value = config.playCloudMode
     handleConfirm();
   } else {
     dialogCommonRef.value?.open();

@@ -71,6 +71,7 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	router.PUT("/api/resource/update", ok)
 	router.POST("/api/videoMoments", ok)
 	router.GET("/api/video/mp4/:dramaSeriesId/:videoMp4", ok)
+	router.GET("/api/video/subtitle/:dramaSeriesId", ok)
 	router.GET("/api/tvbox/home", ok)
 	router.GET("/api/tvbox/:tvKey", ok)
 	router.GET("/api/tvbox/recommend/list", ok)
@@ -141,6 +142,9 @@ func TestAccountGateAndRevocation(t *testing.T) {
 		{"POST", "/api/resource/dataList", "user-token", `{"FilesBasesId":"secret"}`, 403},
 		{"POST", "/api/resource/dataList", "guest-token", `{"filesBasesId":"allowed","FILESBASESID":"secret"}`, 403},
 		{"GET", "/api/video/mp4/episode/v.mp4?mediaKey=media-token", "", "", 204},
+		{"GET", "/api/video/subtitle/episode?auto=true&mediaKey=media-token", "", "", 204},
+		{"GET", "/api/video/subtitle/another?auto=true&mediaKey=media-token", "", "", 403},
+		{"GET", "/api/video/subtitle/secret-episode?auto=true", "user-token", "", 403},
 		{"GET", "/api/video/mp4/another/v.mp4?mediaKey=media-token", "", "", 403},
 		{"GET", "/api/resource/info/a?mediaKey=media-token", "", "", 403},
 		{"GET", "/api/resource/info/a", "", "", 401}, {"GET", "/api/resource/info/a", "user-token", "", 204}, {"GET", "/api/resource/info/b", "user-token", "", 403},
@@ -254,6 +258,9 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	if got := call("GET", "/api/video/mp4/episode/v.mp4?mediaKey=logout-media", "", ""); got != 403 {
 		t.Fatal("logged out media ticket still works", got)
 	}
+	if got := call("GET", "/api/video/subtitle/episode?auto=true&mediaKey=logout-media", "", ""); got != 403 {
+		t.Fatal("subtitles: logged out media ticket still works", got)
+	}
 	if got := call("GET", "/api/resource/info/a", "user-token", ""); got != 204 {
 		t.Fatal("other device was logged out", got)
 	}
@@ -300,6 +307,9 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	db.Model(&models.AccountRole{}).Where("id = ?", "role").Update("libraries", `[]`)
 	if got := call("GET", "/api/video/mp4/episode/v.mp4?mediaKey=media-token", "", ""); got != 403 {
 		t.Fatal("media role revocation ignored", got)
+	}
+	if got := call("GET", "/api/video/subtitle/episode?auto=true&mediaKey=media-token", "", ""); got != 403 {
+		t.Fatal("subtitles: media role revocation ignored", got)
 	}
 	if got := call("GET", "/api/resource/info/a", "user-token", ""); got != 403 {
 		t.Fatal("role revocation ignored", got)

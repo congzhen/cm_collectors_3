@@ -5,7 +5,9 @@ package tool
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
@@ -28,7 +30,8 @@ func getDefaultMediaPlayer() (string, error) {
 	// 尝试从desktop文件获取执行路径
 	cmd = exec.Command("grep", "Exec=", "/usr/share/applications/"+desktopFile)
 	if output, err = cmd.Output(); err != nil {
-		cmd = exec.Command("grep", "Exec=", "$HOME/.local/share/applications/"+desktopFile)
+		home, _ := os.UserHomeDir()
+		cmd = exec.Command("grep", "Exec=", filepath.Join(home, ".local/share/applications", desktopFile))
 		output, err = cmd.Output()
 		if err != nil {
 			// 如果无法找到desktop文件，尝试直接使用常见的播放器
@@ -39,7 +42,11 @@ func getDefaultMediaPlayer() (string, error) {
 	execLine := strings.TrimSpace(string(output))
 	// 简单解析Exec行，提取可执行文件路径
 	if strings.HasPrefix(execLine, "Exec=") {
-		execCmd := strings.Split(execLine[5:], " ")[0]
+		command := strings.TrimSpace(strings.SplitN(execLine[5:], "\n", 2)[0])
+		execCmd := strings.SplitN(command, " ", 2)[0]
+		if strings.HasPrefix(command, `"`) {
+			execCmd, _, _ = strings.Cut(command[1:], `"`)
+		}
 		// 处理可能的环境变量
 		if strings.Contains(execCmd, "/") {
 			return execCmd, nil

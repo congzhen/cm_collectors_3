@@ -8,9 +8,10 @@ if [[ $EUID -eq 0 ]]; then
 fi
 
 # 获取当前目录
-CURRENT_DIR=$(pwd)
+CURRENT_DIR=$(cd -- "$(dirname -- "$0")" && pwd) || exit 1
 EXECUTABLE="cm_collectors_video_caller"
 
+chmod +x "$CURRENT_DIR/$EXECUTABLE" || exit 1
 echo "正在注册cmcollectorsvideoplay协议..."
 echo "当前目录: $CURRENT_DIR"
 
@@ -24,7 +25,7 @@ mkdir -p "$HOME/.local/share/applications/"
 cat > "$DESKTOP_FILE" << EOF
 [Desktop Entry]
 Name=CM Collectors Video Caller
-Exec=$CURRENT_DIR/$EXECUTABLE %u
+Exec="$CURRENT_DIR/$EXECUTABLE" %u
 Type=Application
 Terminal=false
 StartupNotify=true

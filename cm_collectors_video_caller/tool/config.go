@@ -9,7 +9,13 @@ import (
 
 // Config 配置结构体
 type Config struct {
-	PlayerPath string `json:"playerPath"`
+	PlayerPath string         `json:"playerPath"`
+	Subtitle   SubtitleConfig `json:"subtitle"`
+}
+
+type SubtitleConfig struct {
+	Enabled   *bool `json:"enabled"`
+	TimeoutMS int   `json:"timeoutMs"`
 }
 
 // readConfig 读取配置文件并解析到结构体

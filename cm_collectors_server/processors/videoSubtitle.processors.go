@@ -1,16 +1,21 @@
 package processors
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/asticode/go-astisub"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/net/html/charset"
+	"golang.org/x/text/encoding"
+	"golang.org/x/text/encoding/simplifiedchinese"
+	"golang.org/x/text/encoding/unicode"
 )
 
 type VideoSubtitle struct{}
@@ -28,17 +33,30 @@ func (t VideoSubtitle) GetVideoSubtitle(c *gin.Context, dramaSeriesId string) er
 	format := c.Query("format") // 如: srt, vtt, ass 等
 
 	// 查找字幕文件
-	subtitleSrc, _, err := t.findLocalizedSubtitleFile(videoSrc, lang, format)
+	var subtitleSrc string
+	auto := c.Query("auto") == "true" && lang == "" && format == ""
+	if auto {
+		subtitleSrc, _, err = findSubtitleFile(videoSrc, cloudSubtitleLanguages, "")
+	} else {
+		subtitleSrc, _, err = t.findLocalizedSubtitleFile(videoSrc, lang, format)
+	}
 	if err != nil {
 		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "Subtitle file not found"})
 		return nil
 	}
 
 	// 检查字幕文件是否存在
-	_, err = os.Stat(subtitleSrc)
-	if err != nil {
+	info, err := os.Stat(subtitleSrc)
+	if err != nil || (auto && !info.Mode().IsRegular()) {
 		c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"error": "Subtitle file not found"})
 		return nil
+	}
+	if auto {
+		if info.Size() > maxCloudSubtitleBytes {
+			c.AbortWithStatus(http.StatusRequestEntityTooLarge)
+			return nil
+		}
+		return serveCloudSubtitle(c, subtitleSrc)
 	}
 	// 如果请求转换为 WebVTT 或文件本身就是 WebVTT
 	if strings.EqualFold(filepath.Ext(subtitleSrc), ".vtt") {
@@ -54,6 +72,64 @@ func (t VideoSubtitle) GetVideoSubtitle(c *gin.Context, dramaSeriesId string) er
 	}
 }
 
+const maxCloudSubtitleBytes = 20 << 20
+
+// 云播只读一次源文件，先识别 BOM 和 UTF-8，再尝试兼容 GBK 的 GB18030。
+// 普通网页请求继续使用原有字幕读取逻辑。
+func serveCloudSubtitle(c *gin.Context, path string) error {
+	const limit = maxCloudSubtitleBytes
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return err
+	}
+	if len(data) > limit {
+		c.AbortWithStatus(http.StatusRequestEntityTooLarge)
+		return nil
+	}
+
+	var enc encoding.Encoding
+	switch {
+	case bytes.HasPrefix(data, []byte{0xff, 0xfe}), bytes.HasPrefix(data, []byte{0xfe, 0xff}):
+		enc = unicode.UTF16(unicode.LittleEndian, unicode.ExpectBOM)
+	case !utf8.Valid(data):
+		enc = simplifiedchinese.GB18030
+	}
+	if enc != nil {
+		data, err = io.ReadAll(io.LimitReader(enc.NewDecoder().Reader(bytes.NewReader(data)), limit+1))
+		if len(data) > limit {
+			c.AbortWithStatus(http.StatusRequestEntityTooLarge)
+			return nil
+		}
+		if err != nil || bytes.Contains(data, []byte("\ufffd")) {
+			c.AbortWithStatus(http.StatusUnprocessableEntity)
+			return nil
+		}
+	}
+	var sub *astisub.Subtitles
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".vtt":
+		c.Data(http.StatusOK, "text/vtt; charset=utf-8", data)
+		return nil
+	case ".srt":
+		sub, err = astisub.ReadFromSRT(bytes.NewReader(data))
+	case ".ass", ".ssa":
+		sub, err = astisub.ReadFromSSA(bytes.NewReader(data))
+	default:
+		return fmt.Errorf("unsupported cloud subtitle")
+	}
+	// 解析错误中可能含有原文件内容，损坏的外挂字幕不进入服务器异常日志。
+	if err != nil || sub == nil || len(sub.Items) == 0 {
+		c.AbortWithStatus(http.StatusUnprocessableEntity)
+		return nil
+	}
+	return writeSubtitleVTT(c, sub)
+}
+
 func (t VideoSubtitle) convertToVTT(c *gin.Context, subtitlePath string) error {
 	// 自动检测并读取字幕文件
 	sub, err := astisub.OpenFile(subtitlePath)
@@ -65,6 +141,10 @@ func (t VideoSubtitle) convertToVTT(c *gin.Context, subtitlePath string) error {
 		}
 	}
 
+	return writeSubtitleVTT(c, sub)
+}
+
+func writeSubtitleVTT(c *gin.Context, sub *astisub.Subtitles) error {
 	// 检查是否成功读取到字幕项
 	if sub == nil || len(sub.Items) == 0 {
 		return fmt.Errorf("no subtitles to write")
@@ -136,37 +216,38 @@ func (t VideoSubtitle) openSubtitleWithEncodingFix(subtitlePath string) (*astisu
 	return astisub.OpenFile(subtitlePath)
 }
 
-// findLocalizedSubtitleFile 查找指定语言的字幕文件
-func (VideoSubtitle) findLocalizedSubtitleFile(videoSrc string, lang string, format string) (string, string, error) {
+// 云播先匹配同名文件，再按语言优先级查找。所有候选共用一次目录读取。
+var cloudSubtitleLanguages = []string{
+	"", "zh-cn", "zh-hans", "chs", "简体中文", "简体",
+	"zh", "chi", "zho", "中文", "chs&eng", "chs.eng", "zh-en", "中英双语",
+	"zh-tw", "zh-hant", "cht", "繁体中文", "繁体", "cht&eng", "cht.eng",
+}
+
+func (VideoSubtitle) findLocalizedSubtitleFile(videoSrc, lang, format string) (string, string, error) {
+	languages := []string{""}
+	if lang != "" {
+		languages = []string{lang, ""}
+	}
+	return findSubtitleFile(videoSrc, languages, format)
+}
+
+func findSubtitleFile(videoSrc string, languages []string, format string) (string, string, error) {
 	dir := filepath.Dir(videoSrc)
 	baseName := strings.TrimSuffix(filepath.Base(videoSrc), filepath.Ext(videoSrc))
-
-	// 构造可能的字幕文件名
+	formats := []string{"srt", "ass", "ssa", "vtt"}
+	if format != "" {
+		formats = []string{format}
+	}
 	var candidates []string
-
-	if lang != "" {
-		// 带语言后缀的文件名优先
-		if format != "" {
-			candidates = append(candidates, baseName+"."+lang+"."+format)
-		} else {
-			// 尝试各种格式
-			candidates = append(candidates, baseName+"."+lang+".srt")
-			candidates = append(candidates, baseName+"."+lang+".ass")
-			candidates = append(candidates, baseName+"."+lang+".ssa")
-			candidates = append(candidates, baseName+"."+lang+".vtt")
+	for _, lang := range languages {
+		stem := baseName
+		if lang != "" {
+			stem += "." + lang
+		}
+		for _, ext := range formats {
+			candidates = append(candidates, stem+"."+ext)
 		}
 	}
-
-	// 不带语言后缀的文件名
-	if format != "" {
-		candidates = append(candidates, baseName+"."+format)
-	} else {
-		candidates = append(candidates, baseName+".srt")
-		candidates = append(candidates, baseName+".ass")
-		candidates = append(candidates, baseName+".ssa")
-		candidates = append(candidates, baseName+".vtt")
-	}
-
 	// 支持的Content-Type映射
 	contentTypes := map[string]string{
 		".srt": "text/plain; charset=utf-8",
@@ -182,18 +263,7 @@ func (VideoSubtitle) findLocalizedSubtitleFile(videoSrc string, lang string, for
 		return "", "", fmt.Errorf("read subtitle directory: %w", err)
 	}
 
-	// 目录扫描后进行不区分大小写的精确文件名匹配，
-	// 保证 Windows 与 Linux/Docker 下的查找行为一致，同时保留候选项优先级。
-	filesByLowerName := make(map[string]string, len(entries))
-	for _, entry := range entries {
-		if entry.IsDir() {
-			continue
-		}
-		lowerName := strings.ToLower(entry.Name())
-		if _, exists := filesByLowerName[lowerName]; !exists {
-			filesByLowerName[lowerName] = entry.Name()
-		}
-	}
+	filesByLowerName := indexSubtitleFiles(entries, baseName)
 
 	for _, candidate := range candidates {
 		actualName, exists := filesByLowerName[strings.ToLower(candidate)]
@@ -209,4 +279,23 @@ func (VideoSubtitle) findLocalizedSubtitleFile(videoSrc string, lang string, for
 	}
 
 	return "", "", fmt.Errorf("no subtitle file found")
+}
+
+// 部分文件系统允许同目录存在仅大小写不同的字幕。优先匹配视频原名，
+// 语言和扩展名仍不区分大小写，没有精确匹配时沿用目录排序。
+func indexSubtitleFiles(entries []os.DirEntry, baseName string) map[string]string {
+	files := make(map[string]string, len(entries))
+	prefix := baseName + "."
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		key := strings.ToLower(name)
+		prev, exists := files[key]
+		if !exists || (!strings.HasPrefix(prev, prefix) && strings.HasPrefix(name, prefix)) {
+			files[key] = name
+		}
+	}
+	return files
 }

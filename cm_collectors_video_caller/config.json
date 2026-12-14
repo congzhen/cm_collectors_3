@@ -1,3 +1,7 @@
 {
-  "playerPath": ""
+  "playerPath": "",
+  "subtitle": {
+    "enabled": true,
+    "timeoutMs": 1500
+  }
 }
