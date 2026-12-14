@@ -2,7 +2,7 @@
   <div class="layout-cover-poster-compact-wall">
     <el-scrollbar ref="scrollbarRef">
       <div v-if="props.dataList.length" class="compact-wall" :style="wallStyle">
-        <contentRightClickMenu v-for="resource in props.dataList" :key="resource.id" :resource="resource">
+        <contentRightClickMenu v-slot="{ displayTitle }" v-for="resource in props.dataList" :key="resource.id" :resource="resource">
           <article class="compact-card" :class="{ selected: selectedResourceId === resource.id }"
             :style="cardStyle(resource)"
             @click="selectResource(resource)">
@@ -20,7 +20,7 @@
             </button>
 
             <div class="compact-info" :style="{ textAlign: titleAlign }">
-              <strong>{{ resource.title }}</strong>
+              <strong>{{ displayTitle }}</strong>
               <div>
                 <span v-if="resource.definition">{{ appLang.definition(resource.definition) }}</span>
                 <span v-if="resource.issuingDate">{{ displayYear(resource.issuingDate) }}</span>

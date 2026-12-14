@@ -76,7 +76,13 @@ export interface I_dramaSeriesWithResource {
   title: string;
 }
 
+export interface ResourceGroupName {
+  name: string;
+  version: string;
+}
+
 export interface I_resourceGroupSummary {
+  name?: string;
   id: string;
   filesBasesId: string;
   count: number;

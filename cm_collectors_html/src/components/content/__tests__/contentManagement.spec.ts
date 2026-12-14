@@ -12,17 +12,18 @@ import MosaicShortVideo from '../layoutCoverPosterMosaicShortVideo.vue';
 import { resourceSelectionKey } from '../resourceSelection';
 import type { I_resource } from '@/dataType/resource.dataType';
 
-const mocks = vi.hoisted(() => ({ open: vi.fn(), remove: vi.fn(), play: vi.fn(), addTranscode: vi.fn(), playUrl: vi.fn() }));
+const mocks = vi.hoisted(() => ({ admin: false, names: vi.fn(), open: vi.fn(), remove: vi.fn(), play: vi.fn(), addTranscode: vi.fn(), playUrl: vi.fn() }));
 vi.mock('@/main', () => ({ eventBus: { emit: vi.fn() } }));
 vi.mock('@/common/play', () => ({ getPlayVideoURLAndType: mocks.playUrl, playResource: mocks.play, playOpenResourceFolder: vi.fn() }));
 vi.mock('@/common/resource', () => ({ resourceDelete: vi.fn(), resourceBatchDelete: mocks.remove }));
 vi.mock('@/common/playList', () => ({ playListAdd: vi.fn() }));
 vi.mock('@/common/photo', () => ({ getResourceCoverPoster: () => '' }));
 vi.mock('@/language/app.lang', () => ({ AppLang: () => ({ country: () => '' }) }));
-vi.mock('@/storeData/app.storeData', () => ({ appStoreData: () => ({ currentFilesBases: { id: 'library' }, currentConfigApp: {}, displayAdminFn: false }) }));
+vi.mock('@/storeData/app.storeData', () => ({ appStoreData: () => ({ currentFilesBases: { id: 'library' }, currentConfigApp: {}, displayAdminFn: mocks.admin }) }));
 vi.mock('@/storeData/search.storeData', () => ({ searchStoreData: () => ({ searchData: { sort: '' } }) }));
 vi.mock('@/server/videoTranscode.server', () => ({ videoTranscodeServer: { add: mocks.addTranscode } }));
 vi.mock('@/server/tvboxRecommend.server', () => ({ tvboxRecommendServer: { add: vi.fn() } }));
+vi.mock('@/server/resourceGroup.server', () => ({ resourceGroupServer: { names: mocks.names } }));
 vi.mock('@/server/resource.server', () => ({ resourceServer: {} }));
 vi.mock('../../resource/resourceFormDrawer.vue', () => ({ default: { template: '<div />' } }));
 vi.mock('../../resource/resourceSetTagBatchDialog.vue', () => ({ default: { template: '<div />', methods: { open: mocks.open } } }));
@@ -200,6 +201,18 @@ describe('资源管理视图', () => {
     } finally { wrapper.unmount(); }
   });
 
+  it('管理模式批量读取组名，重名组各自保留独立 ID', async () => {
+    mocks.admin = true;
+    mocks.names.mockResolvedValue({status:true,data:{g1:{name:'系列'},g2:{name:'系列'}}});
+    const wrapper = mountAdmin();
+    try {
+      await wrapper.setProps({dataList:[{...resources[0],associationGroupId:'g1'},{...resources[1],associationGroupId:'g2'}]});
+      await wrapper.findComponent(ElRadioGroup).setValue('table');
+      await flushPromises();
+      expect(mocks.names).toHaveBeenCalledWith('library',['g1','g2']);
+      expect(wrapper.findAll('.resource-group-mark').map(mark=>mark.text())).toEqual(['系列','系列']);
+    } finally { wrapper.unmount(); mocks.admin = false; }
+  });
   it('管理表格以本页组号标记成员，同组同号且不受选中状态影响', async () => {
     const wrapper = mountAdmin();
     try {

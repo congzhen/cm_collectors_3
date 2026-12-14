@@ -1,5 +1,5 @@
 <template>
-  <contentRightClickMenu :resource="props.resource">
+  <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.resource">
     <div class="content-style content-style3" :style="{ width: coverPosterSize_C.width + 'px' }">
       <div class="content-cover" :style="{ height: coverPosterSize_C.height + 'px' }">
         <contentCoverImage :resource="props.resource"></contentCoverImage>
@@ -24,7 +24,7 @@
             <el-rate :model-value="props.resource.stars" disabled />
           </div>
         </div>
-        <div class="title" :style="titleStyleObj_C">{{ props.resource.title }}</div>
+        <div class="title" :style="titleStyleObj_C">{{ displayTitle }}</div>
       </div>
     </div>
   </contentRightClickMenu>

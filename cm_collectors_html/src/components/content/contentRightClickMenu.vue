@@ -1,5 +1,5 @@
 <template>
-  <div ref="groupAnchor" class="content-right-click-menu" :class="{ 'has-quick-stars': quickStarsEnabled, 'resource-group-stack': isGroupStack, 'resource-group-composite': isGroupStack && groupCoverStyle !== 'stack', 'resource-selectable': selection?.active.value, 'resource-selected': isSelected }"
+  <div ref="groupAnchor" :title="isGroupStack ? displayTitle : undefined" class="content-right-click-menu" :class="{ 'has-quick-stars': quickStarsEnabled, 'resource-group-stack': isGroupStack, 'resource-group-composite': isGroupStack && groupCoverStyle !== 'stack', 'resource-selectable': selection?.active.value, 'resource-selected': isSelected }"
     :tabindex="selection?.active.value ? 0 : undefined" :role="selection?.active.value ? 'checkbox' : undefined"
     :aria-checked="selection?.active.value ? isSelected : undefined"
     :aria-label="selection?.active.value ? `选择资源：${props.resource.title}` : undefined"
@@ -16,9 +16,9 @@
         <img v-if="cover" :src="cover" alt="" loading="lazy" decoding="async" />
       </div>
     </template>
-    <contentMenu :title="props.resource.title" :items="contentMenuItems_C">
-      <div v-if="isGroupStack" class="resource-group-front"><slot /></div>
-      <slot v-else></slot>
+    <contentMenu :title="displayTitle" :items="contentMenuItems_C">
+      <div v-if="isGroupStack" class="resource-group-front"><slot :displayTitle="displayTitle" /></div>
+      <slot v-else :displayTitle="displayTitle" />
     </contentMenu>
     <el-popover v-if="isGroupStack" :visible="groupVisible" :virtual-ref="(groupExpandStyle === 'spine' || groupExpandStyle === 'magazine') && groupPointerAnchor ? groupPointerAnchor : groupAnchor" virtual-triggering
       trigger="hover" :placement="(groupExpandStyle === 'spine' || groupExpandStyle === 'magazine') ? 'right' : 'top'" :width="groupFanWidth" :show-arrow="false" :show-after="250" :hide-after="250" :offset="groupFanOffset"
@@ -173,6 +173,10 @@ const groupPanelReady = ref(false);
 const groupFanOffset = ref(-120);
 const groupCoverElement = shallowRef<HTMLElement>();
 const groupFoldWidth = ref<number>();
+// 仅替换合并卡片的展示标题。播放、详情和成员操作始终使用原资源。
+const displayTitle = computed(() => isGroupStack.value
+  ? groupContext?.summaries.value.get(props.resource.associationGroupId!)?.name || props.resource.title
+  : props.resource.title);
 const groupMemberCount = computed(() => groupContext?.summaries.value.get(props.resource.associationGroupId || '')?.count);
 const groupCoverStyle = computed(() => {
   const value = appStoreData().currentConfigApp.resourceGroupCoverStyle;

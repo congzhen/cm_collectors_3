@@ -1,5 +1,5 @@
 <template>
-  <contentRightClickMenu :resource="props.resource">
+  <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.resource">
     <div class="content-style content-style-simple" :style="simpleStyle_C">
       <div class="top-bar">
         <contentTagDisplay :resource="props.resource"></contentTagDisplay>
@@ -16,7 +16,7 @@
           <VideoPlay />
         </el-icon>
       </div>
-      <div class="title" :style="titleStyleObj_C">{{ props.resource.title }}</div>
+      <div class="title" :style="titleStyleObj_C">{{ displayTitle }}</div>
       <div class="performer" :style="performerStyleObj_C">
         <div v-for="(item, index) in props.resource.performers" :key="index">
           <div class="performer-item">

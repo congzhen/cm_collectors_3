@@ -26,6 +26,7 @@ type ResourceGroupPreview struct {
 	AssociationGroupSort int    `json:"associationGroupSort" gorm:"column:association_group_sort"`
 }
 type ResourceGroupSummary struct {
+	Name         string                 `json:"name"`
 	ID           string                 `json:"id"`
 	FilesBasesID string                 `json:"filesBasesId"`
 	Count        int64                  `json:"count"`
@@ -186,8 +187,13 @@ func (ResourceGroups) Dissolve(db *gorm.DB, library, groupID string) error {
 	if library == "" || groupID == "" {
 		return errors.New("文件库或分组不能为空")
 	}
-	return db.Model(&Resources{}).Where("filesBases_id = ? AND association_group_id = ?", library, groupID).
-		Updates(map[string]interface{}{"association_group_id": "", "association_group_sort": 0}).Error
+	return db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&Resources{}).Where("filesBases_id = ? AND association_group_id = ?", library, groupID).
+			Updates(map[string]interface{}{"association_group_id": "", "association_group_sort": 0}).Error; err != nil {
+			return err
+		}
+		return tx.Where("filesBases_id = ? AND group_id = ?", library, groupID).Delete(&ResourceGroupName{}).Error
+	})
 }
 
 func (ResourceGroups) Reorder(db *gorm.DB, library, groupID string, ids []string) error {
@@ -269,8 +275,12 @@ func (ResourceGroups) Summaries(db *gorm.DB, library string, groupIDs []string, 
 		query = query.Where("association_group_id IN ?", groupIDs)
 	}
 	if search != "" {
-		matching := db.Model(&Resources{}).Select("association_group_id").Where("filesBases_id = ? AND (title LIKE ? OR subtitle LIKE ? OR issueNumber LIKE ?)", library, "%"+search+"%", "%"+search+"%", "%"+search+"%")
-		query = query.Where("association_group_id IN (?)", matching)
+		// 组名和成员标题使用相同的字面子串搜索，避免 % 和 _ 扩大候选范围。
+		pattern := "%" + strings.NewReplacer("!", "!!", "%", "!%", "_", "!_").Replace(search) + "%"
+		matching := db.Model(&Resources{}).Select("association_group_id").
+			Where("filesBases_id = ? AND (title LIKE ? ESCAPE '!' OR subtitle LIKE ? ESCAPE '!' OR issueNumber LIKE ? ESCAPE '!')", library, pattern, pattern, pattern)
+		named := db.Model(&ResourceGroupName{}).Select("group_id").Where("filesBases_id = ? AND name LIKE ? ESCAPE '!'", library, pattern)
+		query = query.Where("(association_group_id IN (?) OR association_group_id IN (?))", matching, named)
 	}
 	type countedGroup struct {
 		ID    string `gorm:"column:association_group_id"`
@@ -289,13 +299,21 @@ func (ResourceGroups) Summaries(db *gorm.DB, library string, groupIDs []string, 
 	if err := grouped.Order("association_group_id ASC").Scan(&groups).Error; err != nil {
 		return result, 0, err
 	}
+	ids := make([]string, 0, len(groups))
+	for _, group := range groups {
+		ids = append(ids, group.ID)
+	}
+	names, err := (ResourceGroups{}).Names(db, library, ids)
+	if err != nil {
+		return nil, 0, err
+	}
 	for _, group := range groups {
 		preview := []ResourceGroupPreview{}
 		if err := db.Model(&Resources{}).Select("id", "filesBases_id", "title", "subtitle", "coverPoster", "coverPosterWidth", "coverPosterHeight", "association_group_id", "association_group_sort").
 			Where("filesBases_id = ? AND association_group_id = ?", library, group.ID).Order("association_group_sort ASC, id ASC").Limit(7).Find(&preview).Error; err != nil {
 			return result, 0, err
 		}
-		result = append(result, ResourceGroupSummary{ID: group.ID, FilesBasesID: library, Count: group.Count, Preview: preview})
+		result = append(result, ResourceGroupSummary{ID: group.ID, Name: names[group.ID].Name, FilesBasesID: library, Count: group.Count, Preview: preview})
 	}
 	return result, total, nil
 }

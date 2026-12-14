@@ -1,5 +1,5 @@
 <template>
-  <contentRightClickMenu :resource="props.resource">
+  <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.resource">
     <div class="content-style content-style1"
       :style="{ width: coverPosterSize_C.width + 'px', height: coverPosterSize_C.height + 'px' }">
       <div class="top-bar">
@@ -20,7 +20,7 @@
         </el-icon>
       </div>
       <div class="title-bg"></div>
-      <div class="title" :style="titleStyleObj_C">{{ props.resource.title }}</div>
+      <div class="title" :style="titleStyleObj_C">{{ displayTitle }}</div>
     </div>
   </contentRightClickMenu>
 </template>

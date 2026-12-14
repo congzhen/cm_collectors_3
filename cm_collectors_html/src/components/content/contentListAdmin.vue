@@ -46,7 +46,7 @@
             </div>
           </el-popover>
         </div>
-        <ResourceGroupManager :selected="selectedResources" :files-bases-id="currentLibraryId" :page-resources="props.dataList"
+        <ResourceGroupManager v-if="appStoreData().displayAdminFn" :selected="selectedResources" :files-bases-id="currentLibraryId" :page-resources="props.dataList"
           @changed="emits('updateData')" @clear-selection="clearSelection" />
         <div class="batch-actions">
           <el-button icon="PriceTag" :disabled="!selectedResources.length" @click="batchAddTagHandle">添加标签</el-button>
@@ -80,7 +80,7 @@
           </template>
         </el-table-column>
         <el-table-column prop="title" label="标题" min-width="180" />
-        <el-table-column label="关联组" width="100">
+        <el-table-column label="关联组" width="144">
           <template #default="{ row }"><ResourceGroupMark :group-id="row.associationGroupId" /></template>
         </el-table-column>
         <el-table-column prop="issueNumber" label="版号、番号、刊号" width="140" />
@@ -127,6 +127,8 @@ import { playResource, playOpenResourceFolder } from '@/common/play'
 import { resourceDelete, resourceBatchDelete } from '@/common/resource'
 import { computed, nextTick, provide, ref, watch, type PropType } from 'vue';
 import contentList from './contentList.vue';
+import { resourceGroupServer } from '@/server/resourceGroup.server';
+import type { ResourceGroupName } from '@/dataType/resource.dataType';
 import ResourceGroupManager from './ResourceGroupManager.vue';
 import ResourceGroupMark from './ResourceGroupMark.vue';
 import { appStoreData } from '@/storeData/app.storeData';
@@ -163,11 +165,24 @@ watch(() => selectedResources.value.length, count => {
   if (!count) selectionPreviewVisible.value = false;
 });
 const selectedIds = computed(() => new Set(selectedResources.value.map(resource => resource.id)));
+const groupNames = ref<Record<string, ResourceGroupName>>({});
+watch([currentLibraryId, () => props.dataList, () => appStoreData().displayAdminFn], async ([library, rows, admin], _, onCleanup) => {
+  groupNames.value = {};
+  if (!library || !admin) return;
+  const ids = [...new Set(rows.map(row => row.associationGroupId).filter((id): id is string => !!id))];
+  if (!ids.length) return;
+  let stale = false;
+  onCleanup(() => { stale = true; });
+  try {
+    const result = await resourceGroupServer.names(library, ids);
+    if (!stale && result.status) groupNames.value = result.data;
+  } catch { /* 读取失败时保留本页临时编号 */ }
+}, { immediate: true });
 const groupLabels = computed(() => {
   const labels = new Map<string, string>();
   props.dataList.forEach(resource => {
     const id = resource.associationGroupId;
-    if (id && !labels.has(id)) labels.set(id, `组 ${labels.size + 1}`);
+    if (id && !labels.has(id)) labels.set(id, groupNames.value[id]?.name || `组 ${labels.size + 1}`);
   });
   return labels;
 });

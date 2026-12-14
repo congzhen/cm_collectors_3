@@ -20,7 +20,7 @@
               :data-resource-id="item.data.resource.id"
               :style="{ width: `${item.width}px` }"
             >
-              <contentRightClickMenu :resource="item.data.resource">
+              <contentRightClickMenu v-slot="{ displayTitle }" :resource="item.data.resource">
                 <div
                   class="mosaic-card"
                   :class="{
@@ -33,7 +33,7 @@
                   <ResourceGroupCover
                     :resource="item.data.resource"
                     :src="item.data.src"
-                    :title="item.data.resource.title"
+                    :title="displayTitle"
                     fit="cover"
                   />
                   <ResourceQuickStarsPopover :resource="item.data.resource" :offset-bottom="props.playerMode ? '8px' : '30px'" />
@@ -48,7 +48,7 @@
                       class="resource-title"
                       :style="{ textAlign: coverTitleAlign }"
                     >
-                      {{ item.data.resource.title }}
+                      {{ displayTitle }}
                     </div>
                   </template>
                   <div

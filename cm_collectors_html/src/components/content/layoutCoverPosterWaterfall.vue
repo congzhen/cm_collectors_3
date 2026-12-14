@@ -5,9 +5,9 @@
         <Waterfall ref="waterfallRef" :list="dataList_C" :gutter="10" :breakpoints="waterfallBreakpoints"
           :img-selector="'src'" class="waterfall-list">
           <template #default="{ item, index }">
-            <contentRightClickMenu :resource="props.dataList[index]">
+            <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.dataList[index]">
               <div class="waterfall-item" @click="selectResourcesHandle(item)">
-                <ResourceGroupCover :resource="props.dataList[index]" :src="item.src" :title="item.title" :fit="fit_C" @load="onImageLoad" />
+                <ResourceGroupCover :resource="props.dataList[index]" :src="item.src" :title="displayTitle" :fit="fit_C" @load="onImageLoad" />
                 <ResourceQuickStarsPopover :resource="props.dataList[index]" offset-bottom="8px" />
                 <contentVideoDurationBadge :resource="props.dataList[index]" offset-bottom="8px" offset-right="4px">
                 </contentVideoDurationBadge>

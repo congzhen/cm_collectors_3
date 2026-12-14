@@ -30,7 +30,7 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	sqlDB, _ := db.DB()
 	sqlDB.SetMaxOpenConns(1)
 	defer sqlDB.Close()
-	if err = db.AutoMigrate(&models.FilesBases{}, &models.Resources{}, &models.ResourcesDramaSeries{}, &models.SearchFavorite{}); err != nil {
+	if err = db.AutoMigrate(&models.FilesBases{}, &models.ResourceGroupName{}, &models.Resources{}, &models.ResourcesDramaSeries{}, &models.SearchFavorite{}); err != nil {
 		t.Fatal(err)
 	}
 	if err = models.MigrateAccounts(db); err != nil {
@@ -40,6 +40,11 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	core.Config = &config.Config{General: config.General{TvBoxEnabled: true}}
 	defer func() { core.Config = previous }()
 	db.Create(&models.FilesBases{ID: "allowed"})
+	for _, id := range []string{"member1", "member2"} {
+		if err := db.Create(&models.Resources{ID: id, FilesBasesID: "allowed", AssociationGroupID: "series"}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
 	db.Create(&models.FilesBases{ID: "secret"})
 	db.Create(&models.Resources{ID: "a", FilesBasesID: "allowed"})
 	db.Create(&models.Resources{ID: "b", FilesBasesID: "secret"})
@@ -61,6 +66,8 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	ok := func(c *gin.Context) { c.Status(204) }
 	router.GET("/api/resource/info/:resourceId", ok)
 	router.POST("/api/resource/dataList", ok)
+	router.POST("/api/resource/groups/manage/:action", AdminLoginApiMiddleware(), controllers.ResourceGroups{}.Mutate)
+	router.POST("/api/resource/groups/summaries", ok)
 	router.PUT("/api/resource/update", ok)
 	router.POST("/api/videoMoments", ok)
 	router.GET("/api/video/mp4/:dramaSeriesId/:videoMp4", ok)
@@ -117,6 +124,11 @@ func TestAccountGateAndRevocation(t *testing.T) {
 		method, path, token, body string
 		want                      int
 	}{
+		{"POST", "/api/resource/groups/manage/rename", "user-token", `{"filesBasesId":"allowed","name":"changed"}`, 403},
+		{"POST", "/api/resource/groups/manage/rename", "guest-token", `{"filesBasesId":"allowed","name":""}`, 403},
+		{"POST", "/api/resource/groups/manage/rename", "admin-token", `{"filesBasesId":"allowed","groupId":"series","name":"管理员命名"}`, 200},
+		{"POST", "/api/resource/groups/summaries", "user-token", `{"filesBasesId":"allowed"}`, 204},
+		{"POST", "/api/resource/groups/summaries", "user-token", `{"filesBasesId":"secret"}`, 403},
 		{"PUT", "/api/auth/theme", "user-token", `{"theme":"bright","userId":"admin"}`, 200},
 		{"PUT", "/api/auth/theme", "user-token", `{"theme":"invalid"}`, 400},
 		{"PUT", "/api/auth/theme", "guest-token", `{"theme":"bright"}`, 403},
@@ -143,6 +155,10 @@ func TestAccountGateAndRevocation(t *testing.T) {
 		if got := call(v.method, v.path, v.token, v.body); got != v.want {
 			t.Errorf("%s %s: %d want %d", v.method, v.path, got, v.want)
 		}
+	}
+	names, err := (models.ResourceGroups{}).Names(db, "allowed", []string{"series"})
+	if err != nil || names["series"].Name != "管理员命名" {
+		t.Fatal("管理员组名保存失败", names, err)
 	}
 	var themedUser, untouchedAdmin models.Account
 	db.First(&themedUser, "id = ?", "user")
@@ -323,7 +339,7 @@ func TestAccountGateAndRevocation(t *testing.T) {
 	// Resetting credentials must not touch the resource catalog.
 	var n int64
 	db.Model(&models.Resources{}).Count(&n)
-	if n != 2 {
+	if n != 4 { // 两个原始资源和两个关联组成员
 		t.Fatal("resources changed")
 	}
 	db.Model(&models.AccountSettings{}).Where("id = 1").Update("enabled", false)

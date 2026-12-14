@@ -43,6 +43,7 @@ func autoMigrate(db *gorm.DB) error {
 		&PerformerTag{},
 		&PerformersTags{},
 		&Resources{},
+		&ResourceGroupName{},
 		&ResourcePlayDaily{},
 		&ResourcesDirectors{},
 		&ResourcesDramaSeries{},
@@ -529,6 +530,7 @@ func AutoDatabase(db *gorm.DB) error {
 		{ID: "shared_library_config_snapshot_v1", Migrate: func(tx *gorm.DB) error { return tx.AutoMigrate(&LibraryConfigFollow{}) }},
 		{ID: "resource_association_groups_v1", Migrate: func(tx *gorm.DB) error { return tx.AutoMigrate(&Resources{}) }},
 		{ID: "video_metadata_exclusion_rules_v1", Migrate: func(tx *gorm.DB) error { return tx.AutoMigrate(&VideoMetadataSetting{}, &ResourcesDramaSeries{}) }},
+		{ID: "resource_group_names_v1", Migrate: func(tx *gorm.DB) error { return tx.AutoMigrate(&ResourceGroupName{}) }},
 	})
 	errMigrate := m.Migrate()
 	if errMigrate != nil {

@@ -23,13 +23,15 @@
         <el-radio-button value="page">本页关联组</el-radio-button>
         <el-radio-button value="all">同库全部组</el-radio-button>
       </el-radio-group>
-      <el-input v-model="search" placeholder="按资源名称、副标题或番号查找分组" clearable @input="scheduleSearch" />
+      <el-input v-model="search" placeholder="按组名、资源名称、副标题或番号查找分组" clearable @input="scheduleSearch" />
       <div v-loading="pickerLoading || busy" class="group-picker" :aria-busy="pickerLoading || busy">
         <div v-if="pickerError" class="picker-state"><span>{{ pickerError }}</span><el-button link @click="loadGroups">重试</el-button></div>
         <el-empty v-else-if="!groups.length && !pickerLoading" :description="pickerScope === 'page' ? '本页没有匹配的关联组，可切换到同库全部组' : '没有匹配的关联组'" />
         <button v-for="group in groups" :key="group.id" class="group-choice" type="button" :disabled="busy || pickerLoading" @click="addTo(group.id)">
           <span class="group-choice__covers"><img loading="lazy" decoding="async" v-for="(resource, index) in group.preview.slice(0, 3)" :key="resource.id" :src="getResourceCoverPoster(resource) || undefined" :style="{ left: `${index * 9}px`, top: `${index * 3}px` }" alt="" /></span>
-          <span class="group-choice__info"><strong>{{ group.preview[0]?.title || '关联资源' }}</strong><span class="group-choice__meta"><ResourceGroupMark v-if="pageGroupIds.includes(group.id)" :group-id="group.id" /><span>{{ group.count }} 个资源 · {{ pageGroupIds.includes(group.id) ? '本页' : '其他页' }}</span></span></span>
+          <span class="group-choice__info"><strong :title="group.name || group.preview[0]?.title">{{ group.name || group.preview[0]?.title || '关联资源' }}</strong>
+            <span v-if="group.name && group.preview[0]?.title" class="group-choice__member" :title="group.preview[0].title">{{ group.preview[0].title }}</span>
+            <span class="group-choice__meta"><ResourceGroupMark v-if="!group.name && pageGroupIds.includes(group.id)" :group-id="group.id" /><span>{{ group.count }} 个资源 · {{ pageGroupIds.includes(group.id) ? '本页' : '其他页' }}</span></span></span>
           <el-icon><Plus /></el-icon>
         </button>
       </div>
@@ -123,13 +125,14 @@ watch(() => pageGroupIds.value.join('|'), () => {
 .resource-group-manager > .el-button { margin: 0; border-radius: 8px; height: 32px; }
 .group-target-hint { color: var(--el-text-color-secondary); font-size: 12px; }
 .group-picker-scope { margin-bottom: 14px; }
-.group-picker { display: grid; gap: 8px; min-height: 100px; max-height: 50vh; overflow: auto; margin-top: 14px; }
+.group-picker { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-height: 100px; max-height: 50vh; overflow: auto; margin-top: 14px; }
 .group-choice { display: flex; gap: 14px; align-items: center; padding: 10px; border: 1px solid var(--el-border-color-lighter); border-radius: 9px; background: var(--el-bg-color); color: var(--el-text-color-primary); text-align: left; cursor: pointer; }
 .group-choice:hover { border-color: var(--el-color-primary); background: var(--el-fill-color-light); }
 .group-choice:disabled { cursor: wait; opacity: .6; }
 .group-choice__covers { position: relative; flex: 0 0 64px; width: 64px; height: 65px; }
 .group-choice__covers img { position: absolute; width: 42px; height: 58px; object-fit: cover; background: var(--el-fill-color-dark); border: 1px solid var(--el-border-color); border-radius: 4px; }
 .group-choice__info { display: grid; flex: 1; min-width: 0; gap: 7px; }
+.group-choice__member { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-choice__info strong { font-size: 13px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .group-choice__info > span { color: var(--el-text-color-secondary); font-size: 12px; }
 .group-choice__meta { display: flex; align-items: center; gap: 8px; }

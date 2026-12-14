@@ -11,12 +11,12 @@
       <div ref="materialViewportRef" class="material-scroll" @wheel.prevent="handleMaterialWheel">
         <el-scrollbar ref="scrollbarRef">
           <div class="material-grid">
-            <contentRightClickMenu v-for="(item, index) in dataList_C" :key="item.id"
+            <contentRightClickMenu v-slot="{ displayTitle }" v-for="(item, index) in dataList_C" :key="item.id"
               class="material-resource" :style="getMaterialResourceStyle(item.id)" :resource="props.dataList[index]">
               <div class="material-item"
                 :class="{ active: index === currentPlayIndex, ['material-item-' + index]: true }"
                 @click.stop="clickResourceHandle(index)">
-                <ResourceGroupCover :resource="props.dataList[index]" :src="item.src" :title="item.title" fit="contain"
+                <ResourceGroupCover :resource="props.dataList[index]" :src="item.src" :title="displayTitle" fit="contain"
                   @load="onMaterialImageLoad(item.id, $event)" />
                 <ResourceQuickStarsPopover :resource="props.dataList[index]" offset-bottom="8px" />
                 <contentVideoDurationBadge :resource="props.dataList[index]" offset-bottom="8px" offset-right="4px"

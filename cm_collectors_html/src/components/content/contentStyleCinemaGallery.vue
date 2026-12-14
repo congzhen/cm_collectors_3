@@ -1,5 +1,5 @@
 <template>
-  <contentRightClickMenu :resource="props.resource">
+  <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.resource">
     <article class="cinema-gallery-card" :style="cardStyle_C">
       <div class="cinema-gallery-cover" :style="{ height: coverPosterSize_C.height + 'px' }">
         <contentCoverImage :resource="props.resource" />
@@ -14,8 +14,8 @@
       </div>
 
       <div class="cinema-gallery-info" :style="infoStyle_C">
-        <h4 class="cinema-gallery-title" :title="props.resource.title" :style="titleStyleObj_C">
-          {{ props.resource.title }}
+        <h4 class="cinema-gallery-title" :title="displayTitle" :style="titleStyleObj_C">
+          {{ displayTitle }}
         </h4>
         <div class="cinema-gallery-meta" :class="{ 'without-performers': !props.resource.performers.length }">
           <div v-if="props.resource.performers.length" class="cinema-gallery-performers" :title="performerNames_C">

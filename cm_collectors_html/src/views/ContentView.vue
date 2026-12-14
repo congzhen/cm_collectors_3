@@ -2,7 +2,7 @@
   <div class="content-view" v-loading="loading">
     <div class="list">
       <CategoryBrowse v-if="categoryActive" ref="categoryBrowseRef" external-footer @select="selectResourcesHandle" @clear-selection="emits('selectResources', undefined, true)" @exit="exitCategoryBrowse" />
-      <contentList ref="contentListRef" v-else-if="!store.appStoreData.adminResourceStatus" :data-list="dataList" :group-page="groupPage"
+      <contentList ref="contentListRef" v-else-if="!managementActive" :data-list="dataList" :group-page="groupPage"
         @select-resources="selectResourcesHandle"></contentList>
       <contentListAdmin ref="contentListAdminRef" v-else :data-list="dataList"
         @update-data="init_DataList(() => {}, true)"></contentListAdmin>
@@ -64,7 +64,7 @@
       <div class="bottom-btns">
         <el-button v-if="categoryActive" size="small" :icon="Grid" title="返回资源浏览" aria-label="返回资源浏览" @click="exitCategoryBrowse"><span class="toolbar-button-label">资源</span></el-button>
         <el-button v-if="categoryDismissed && store.appStoreData.currentConfigApp.categoryBrowseEnabled" size="small" :icon="Collection" title="分类浏览" aria-label="分类浏览" @click="categoryDismissed=false"><span class="toolbar-button-label">分类</span></el-button>
-        <el-tooltip v-if="!isMobile()&&!categoryActive" :content="store.appStoreData.adminResourceStatus ? '管理模式按单个资源展示' : store.appStoreData.currentConfigApp.resourcesShowMode === 'table' ? '表格模式按单个资源展示' : '只合并当前页的同组资源，分页仍按资源计算'">
+        <el-tooltip v-if="!isMobile()&&!categoryActive" :content="managementActive ? '管理模式按单个资源展示' : store.appStoreData.currentConfigApp.resourcesShowMode === 'table' ? '表格模式按单个资源展示' : '只合并当前页的同组资源，分页仍按资源计算'">
           <div v-admin class="group-display" role="group" aria-label="资源分组显示方式" :aria-busy="savingGroupDisplay">
             <button type="button" title="独立显示" aria-label="独立显示" :class="{ 'is-active': store.appStoreData.currentConfigApp.mergeResourceGroups === false }"
               :aria-pressed="store.appStoreData.currentConfigApp.mergeResourceGroups === false" :disabled="groupDisplayDisabled" @click="setGroupDisplay(false)">
@@ -117,7 +117,8 @@ const contentListAdminRef = ref<InstanceType<typeof contentListAdmin>>();
 const contentListRef = ref<InstanceType<typeof contentList>>();
 const categoryBrowseRef=ref<InstanceType<typeof CategoryBrowse>>();
 const categoryDismissed=ref(false);
-const categoryActive=computed(()=>!isMobile()&&!store.appStoreData.adminResourceStatus&&store.appStoreData.currentConfigApp.categoryBrowseEnabled===true&&!categoryDismissed.value);
+const managementActive = computed(() => store.appStoreData.adminResourceStatus && store.appStoreData.displayAdminFn);
+const categoryActive=computed(()=>!isMobile()&&!managementActive.value&&store.appStoreData.currentConfigApp.categoryBrowseEnabled===true&&!categoryDismissed.value);
 const exitCategoryBrowse=()=>{categoryDismissed.value=true;};
 watch(()=>[store.appStoreData.currentFilesBases.id,store.appStoreData.currentConfigApp.categoryBrowseEnabled,store.appStoreData.currentConfigApp.categoryBrowseSource],()=>{categoryDismissed.value=false;});
 watch(categoryActive,()=>{dataListRequestVersion++;window.clearTimeout(durationRefreshTimer);void init();});
@@ -127,13 +128,17 @@ const isInitializing = ref(false);
 const loading = ref(false);
 const dataList = ref<I_resource[]>([]);
 const groupPage = ref<ResourceGroupPage>();
+// 管理期间可能只修改组名，资源及组 ID 不变，退出时必须重新读取摘要。
+watch(managementActive, () => {
+  groupPage.value = undefined;
+});
 const dataCount = ref(0);
 const savingGroupDisplay = ref(false);
 const savingDisplaySettings = ref(false);
 let groupDisplaySaveVersion = 0;
-const groupDisplayDisabled = computed(() => categoryActive.value || store.appStoreData.adminResourceStatus
+const groupDisplayDisabled = computed(() => categoryActive.value || managementActive.value
   || store.appStoreData.currentConfigApp.resourcesShowMode === 'table' || savingGroupDisplay.value || savingDisplaySettings.value);
-const groupingActive = computed(() => !isMobile() && !store.appStoreData.adminResourceStatus
+const groupingActive = computed(() => !isMobile() && !managementActive.value
   && store.appStoreData.currentConfigApp.resourcesShowMode !== 'table' && store.appStoreData.currentConfigApp.mergeResourceGroups !== false);
 const groupedPageCount = computed(() => mergeResourceGroupPage(dataList.value, groupingActive.value).length);
 const setGroupDisplay = async (value: string | number | boolean) => {
@@ -245,8 +250,10 @@ const prepareGroupPage = async (resources: I_resource[], library: string): Promi
   if (!ids.length) return page;
   try {
     const result = await resourceGroupServer.summaries(library, ids);
+    // 网络或服务端短暂故障时不缓存空摘要，交给 contentList 的按页加载逻辑再取一次。
+    if (result.transportError) return undefined;
     if (result.status) page.summaries = result.data.dataList;
-  } catch { /* 摘要不可用时仍展示资源，组内成员可通过悬停加载。 */ }
+  } catch { return undefined; }
   return page;
 };
 
@@ -390,7 +397,7 @@ const showDataList = () => {
 const changePageHandle = () => {
   if (!isInitializing.value) {
     // 管理模式按本页选择，发起翻页时立即移除旧页，避免慢请求或失败时操作上一页。
-    if (store.appStoreData.adminResourceStatus) dataList.value = [];
+    if (managementActive.value) dataList.value = [];
     getDataList();
     contentListRef.value?.change();
     contentListAdminRef.value?.change();
@@ -400,6 +407,9 @@ const selectResourcesHandle = (item: I_resource) => {
   emits('selectResources', item, false)
 }
 
+const groupRenamedHandle = (library: unknown) => {
+  if (library === store.appStoreData.currentFilesBases.id && !categoryActive.value) void init_DataList();
+};
 const resourceAddTimeExchangedHandle = () => {
   init_DataList();
 }
@@ -407,6 +417,7 @@ const categoryBrowseAppliedHandle=()=>{categoryDismissed.value=false;};
 
 onMounted(async () => {
   eventBus.on('category-browse-applied',categoryBrowseAppliedHandle);
+  eventBus.on('resource-group-renamed', groupRenamedHandle);
   eventBus.on('resource-add-time-exchanged', resourceAddTimeExchangedHandle);
   if(categoryActive.value)emits('selectResources',undefined,true);
   else await init()
@@ -417,6 +428,7 @@ onUnmounted(() => {
   dataListRequestVersion++;
   fileSizeStatsRequestVersion++;
   window.clearTimeout(durationRefreshTimer);
+  eventBus.off('resource-group-renamed', groupRenamedHandle);
   eventBus.off('resource-add-time-exchanged', resourceAddTimeExchangedHandle);
 })
 defineExpose({ init, init_DataList, showDataList });

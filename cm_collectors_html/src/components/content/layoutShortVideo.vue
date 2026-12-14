@@ -6,12 +6,12 @@
           <Waterfall ref="waterfallRef" :list="dataList_C" :gutter="10" :breakpoints="waterfallBreakpoints_C"
             :img-selector="'src'" class="waterfall-list">
             <template #default="{ item, index }">
-              <contentRightClickMenu :resource="props.dataList[index]">
+              <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.dataList[index]">
                 <div class="waterfall-item"
                   :class="{ active: index === currentPlayIndex, ['waterfall-item-' + index]: true, 'duration-adaptive-container': isMobile() }"
                   @click.stop="clickResourceHandle(index)">
 
-                  <ResourceGroupCover :resource="props.dataList[index]" :src="item.src" :title="item.title" :fit="fit_C" @load="onImageLoad" />
+                  <ResourceGroupCover :resource="props.dataList[index]" :src="item.src" :title="displayTitle" :fit="fit_C" @load="onImageLoad" />
                   <ResourceQuickStarsPopover :resource="props.dataList[index]" offset-bottom="8px" />
                   <contentVideoDurationBadge :resource="props.dataList[index]" offset-bottom="8px" offset-right="4px"
                     :compact-text="isMobile()" :adaptive-mobile="isMobile()">

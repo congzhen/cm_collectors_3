@@ -1,10 +1,11 @@
-import { computed, defineComponent, inject, nextTick, ref } from 'vue';
+import { computed, defineComponent, h, inject, nextTick, ref } from 'vue';
 import { flushPromises, mount, shallowMount } from '@vue/test-utils';
 import ElementPlus, { ElMessage, ElMessageBox, ElPagination, ElRadioGroup } from 'element-plus';
 import * as icons from '@element-plus/icons-vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { I_resource } from '@/dataType/resource.dataType';
 import { claimResourceGroupFan, releaseResourceGroupFan, mergeResourceGroupPage, resourceGroupContextKey, resourceGroupKeepOpenKey, resourceGroupSelectKey, resourceGroupPageKey } from '../resourceGroups';
+import { eventBus } from '@/main';
 import ContentList from '../contentList.vue';
 import LayoutPoster from '../layoutCoverPoster.vue';
 import ContentMenu from '../contentRightClickMenu.vue';
@@ -17,7 +18,7 @@ import WaterfallLayout from '../layoutCoverPosterWaterfall.vue';
 import GroupCover from '../ResourceGroupCover.vue';
 import { RESOURCE_GROUP_MARK_COLORS, resourceSelectionKey } from '../resourceSelection';
 
-const mocks = vi.hoisted(() => ({ summaries: vi.fn(), info: vi.fn(), mutate: vi.fn(), mobile: false, recommendations: vi.fn() }));
+const mocks = vi.hoisted(() => ({ names: vi.fn(), rename: vi.fn(), summaries: vi.fn(), info: vi.fn(), mutate: vi.fn(), mobile: false, recommendations: vi.fn() }));
 vi.mock('@/main', () => ({ eventBus: { emit: vi.fn() } }));
 vi.mock('@/server/resourceGroup.server', () => ({ resourceGroupServer: mocks }));
 vi.mock('@/common/play', () => ({ playResource: vi.fn(), playOpenResourceFolder: vi.fn() }));
@@ -44,6 +45,8 @@ const c = resource('c');
 const globals = { plugins: [ElementPlus], components: icons, directives: { admin: {} } };
 beforeEach(() => {
   vi.clearAllMocks(); mocks.mobile = false;
+  Object.assign(appStoreData(), {displayAdminFn:false});
+  mocks.names.mockResolvedValue({status:true,data:{}});
   appStoreData().currentConfigApp.resourcesShowMode = 'coverPoster';
   appStoreData().currentConfigApp.mergeResourceGroups = true;
   appStoreData().currentConfigApp.resourceQuickStars = false;
@@ -57,6 +60,61 @@ beforeEach(() => {
 });
 afterEach(() => vi.restoreAllMocks());
 
+it('普通用户不显示组名编辑入口，管理员可编辑、重试并清空组名', async () => {
+  const props = {filesBasesId:'lib', groupId:'group-1', editable:true};
+  const reader = mount(GroupPanel,{props,global:globals});
+  await flushPromises();
+  expect(reader.text()).not.toContain('编辑组名');
+  expect(reader.text()).not.toContain('解散分组');
+  expect(reader.find('.resource-group-panel--editable').exists()).toBe(false);
+  expect(mocks.names).not.toHaveBeenCalled();
+  reader.unmount();
+  Object.assign(appStoreData(), {displayAdminFn:true});
+  mocks.names.mockResolvedValue({status:true,data:{'group-1':{name:'旧名',version:'v1'}}});
+  mocks.rename.mockResolvedValueOnce({status:false,msg:'冲突'}).mockResolvedValueOnce({status:true,data:{name:'新名',version:'v2'}})
+    .mockResolvedValueOnce({status:true,data:{name:'',version:''}});
+  const wrapper = mount(GroupPanel,{props,global:globals});
+  const click = async (label:string) => {
+    await wrapper.findAll('button').find(b=>b.text()===label)!.trigger('click');
+    await flushPromises();
+  };
+  try {
+    await flushPromises();
+    await click('编辑组名');
+    await wrapper.get('input').setValue('  新名 ');
+    await click('保存');
+    expect(mocks.rename).toHaveBeenCalledWith('lib','group-1','新名','v1');
+    expect(wrapper.get('input').element.value).toBe('  新名 ');
+    await click('保存');
+    expect(wrapper.text()).toContain('新名');
+    await click('编辑组名');
+    await wrapper.get('input').setValue(' ');
+    await click('保存');
+    expect(mocks.rename).toHaveBeenLastCalledWith('lib','group-1','','v2');
+    expect(wrapper.text()).toContain('未设置组名');
+    expect(eventBus.emit).toHaveBeenCalledTimes(2);
+    expect(eventBus.emit).toHaveBeenCalledWith('resource-group-renamed','lib');
+  } finally {
+    wrapper.unmount();
+    Object.assign(appStoreData(), {displayAdminFn:false});
+  }
+});
+
+it('保存组名后立即关闭浮层，响应到达时仍通知原文件库刷新', async () => {
+  Object.assign(appStoreData(), {displayAdminFn:true});
+  let finish!: (value:unknown)=>void;
+  mocks.rename.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+  const wrapper=mount(GroupPanel,{props:{filesBasesId:'lib',groupId:'group-1',editable:true},global:globals});
+  await flushPromises();
+  await wrapper.get('.group-name-editor button').trigger('click');
+  await wrapper.get('input').setValue('系列');
+  await wrapper.findAll('button').find(b=>b.text()==='保存')!.trigger('click');
+  wrapper.unmount();
+  finish({status:true,data:{name:'系列',version:'v1'}});
+  await flushPromises();
+  expect(eventBus.emit).toHaveBeenCalledWith('resource-group-renamed','lib');
+});
+
 it('按本页首次出现的位置合并，关闭时原样返回且不修改原始数组', () => {
   const raw = [c,b,a];
   expect(mergeResourceGroupPage(raw,true)).toEqual([c,b]);
@@ -64,19 +122,21 @@ it('按本页首次出现的位置合并，关闭时原样返回且不修改原�
   expect(raw).toEqual([c,b,a]);
 });
 
-it('分组标记按本页组号循环使用背景、文字和边框配色', async () => {
+it('相同组 ID 在翻页和改名后保持颜色', async () => {
   const labels = new Map(Array.from({length: RESOURCE_GROUP_MARK_COLORS.length + 1}, (_, index) => [`g${index}`, `组 ${index + 1}`]));
   const wrapper = mount(GroupMark, {props:{groupId:'g0'},global:{...globals,provide:{[resourceSelectionKey as symbol]:{
     active:computed(()=>true),selectedIds:computed(()=>new Set<string>()),groupLabels:computed(()=>labels),toggle:vi.fn(),
   }}}});
   try {
     const first = wrapper.attributes('style');
-    expect(first).toContain(RESOURCE_GROUP_MARK_COLORS[0].background);
-    expect(first).toContain(RESOURCE_GROUP_MARK_COLORS[0].text);
+    labels.delete('g0');
+    await wrapper.setProps({groupId:'g1'});
+    labels.set('g0', '系列');
+    await wrapper.setProps({groupId:'g0'});
+    expect(wrapper.text()).toContain('系列');
+    expect(wrapper.attributes('style')).toBe(first);
     await wrapper.setProps({groupId:'g1'});
     expect(wrapper.attributes('style')).not.toBe(first);
-    expect(wrapper.attributes('style')).toContain(RESOURCE_GROUP_MARK_COLORS[1].background);
-    expect(wrapper.attributes('style')).toContain(RESOURCE_GROUP_MARK_COLORS[1].text);
     await wrapper.setProps({groupId:`g${RESOURCE_GROUP_MARK_COLORS.length}`});
     expect(wrapper.attributes('style')).toBe(first);
   } finally { wrapper.unmount(); }
@@ -106,14 +166,17 @@ it('单个命中成员也显示叠牌，推荐模块中的资源不叠牌，选�
   const select = vi.fn(); const layoutAction = vi.fn();
   const enabled = ref(true);
   const wrapper = mount(ContentMenu,{
-    props:{resource:a}, slots:{default:'<div class="sample-card" style="width:160px;height:230px">card</div>'},
+    props:{resource:a}, slots:{default:({displayTitle}:{displayTitle:string})=>h('div',{class:'sample-card',style:'width:160px;height:230px'},displayTitle)},
     global:{...globals, provide:{
-      [resourceGroupContextKey as symbol]:{ enabled:computed(()=>enabled.value), pageIds:computed(()=>new Set(['a'])), summaries:ref(new Map()), select },
+      [resourceGroupContextKey as symbol]:{ enabled:computed(()=>enabled.value), pageIds:computed(()=>new Set(['a'])), summaries:ref(new Map([['group-1',{name:'跨页系列',preview:[]}]])), select },
       [resourceGroupSelectKey as symbol]:layoutAction,
     },stubs:{contentMenu:{template:'<div><slot /></div>'},ResourceGroupPanel:defineComponent({props:['expandStyle'],emits:['select'],template:'<button @click="$emit(\'select\', {})">member</button>'})}},
   });
   try {
     expect(wrapper.classes()).toContain('resource-group-stack');
+    expect(wrapper.find('.resource-group-name').exists()).toBe(false);
+    expect(wrapper.get('.sample-card').text()).toBe('跨页系列');
+    expect(a.title).toBe('a');
     expect(wrapper.findAll('.resource-group-back')).toHaveLength(2);
     appStoreData().currentConfigApp.resourceGroupExpandStyle = 'strip';
     await wrapper.trigger('pointerenter');
@@ -127,6 +190,7 @@ it('单个命中成员也显示叠牌，推荐模块中的资源不叠牌，选�
     expect(wrapper.classes()).not.toContain('resource-group-stack');
     await wrapper.setProps({resource:a});
     enabled.value = false; await nextTick();
+    expect(wrapper.get('.sample-card').text()).toBe('a');
     expect(wrapper.classes()).not.toContain('resource-group-stack');
   } finally { wrapper.unmount(); }
 });
@@ -403,6 +467,7 @@ it('列表更新期间保持当前牌组稳定，下次展开刷新旧成员缓�
 });
 
 it('解散确认等待期间切换组或卸载，不对后来切换的组发起解散', async () => {
+  Object.assign(appStoreData(), {displayAdminFn:true});
   let confirm!:()=>void;
   vi.spyOn(ElMessageBox,'confirm').mockImplementation(()=>new Promise<void>(resolve=>{confirm=resolve;}) as unknown as ReturnType<typeof ElMessageBox.confirm>);
   const wrapper=mount(GroupPanel,{props:{filesBasesId:'lib',groupId:'group-1',editable:true},global:globals});
@@ -575,6 +640,7 @@ describe('点击式分组管理',()=>{
     }finally{wrapper.unmount();}
   });
   it('整组面板支持排序和移出，剩余不足两项时关闭',async()=>{
+    Object.assign(appStoreData(), {displayAdminFn:true});
     const wrapper=mount(GroupPanel,{props:{filesBasesId:'lib',groupId:'group-1',editable:true},global:globals});
     try{
       await flushPromises();
@@ -658,6 +724,7 @@ it('普通瀑布流使用统一组封面组件，保留资源与加载后布局�
 it.each(['manager','panel'])('%s 的旧库/旧组操作失败后，不在新库/新组弹出错误',async(kind)=>{
  const error=vi.spyOn(ElMessage,'error');let reject!: (reason:Error)=>void;
  mocks.mutate.mockImplementationOnce(()=>new Promise((_resolve,fail)=>{reject=fail;}));
+ Object.assign(appStoreData(), {displayAdminFn:true});
  const wrapper=kind==='manager'
   ?mount(GroupManager,{props:{filesBasesId:'lib',selected:[resource('one'),resource('two')]},global:globals})
   :mount(GroupPanel,{props:{filesBasesId:'lib',groupId:'group-1',editable:true},global:globals});

@@ -6,6 +6,7 @@ import (
 	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -15,7 +16,7 @@ func resourceGroupsTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&Resources{}, &VideoMoment{}, &ResourcePlayDaily{}, &FilesBasesSetting{}, &LibraryConfigFollow{}); err != nil {
+	if err := db.AutoMigrate(&Resources{}, &ResourceGroupName{}, &VideoMoment{}, &ResourcePlayDaily{}, &FilesBasesSetting{}, &LibraryConfigFollow{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, r := range []Resources{{ID: "a", FilesBasesID: "lib", Title: "first"}, {ID: "b", FilesBasesID: "lib", Title: "second"}, {ID: "c", FilesBasesID: "lib", Title: "third"}, {ID: "d", FilesBasesID: "lib"}, {ID: "x", FilesBasesID: "other"}} {
@@ -418,5 +419,174 @@ func TestResourceGroupDeleteFailureRollsBackAllRelations(t *testing.T) {
 				t.Fatal("failed delete removed moment", err)
 			}
 		})
+	}
+}
+
+func TestResourceGroupNames(t *testing.T) {
+	db := resourceGroupsTestDB(t)
+	m := ResourceGroups{}
+	g, err := m.Create(db, "lib", []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := m.Create(db, "lib", []string{"c", "d"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range []string{"x\ny", strings.Repeat("字", 51)} {
+		if _, err = m.Rename(db, "lib", g, bad, ""); err == nil {
+			t.Fatal("invalid name accepted")
+		}
+	}
+	if _, err = m.Rename(db, "other", g, "wrong", ""); err == nil {
+		t.Fatal("wrong library")
+	}
+	if _, err = m.Rename(WithAccessScope(db, &AccessScope{Restricted: true, Libraries: []string{"lib"}}), "lib", g, "wrong", ""); err == nil {
+		t.Fatal("reader renamed")
+	}
+	n, err := m.Rename(db, "lib", g, "  系列🎬  ", "")
+	if err != nil || n.Name != "系列🎬" || n.Version == "" {
+		t.Fatal(n, err)
+	}
+	if _, err = m.Rename(db, "lib", other, n.Name, ""); err != nil {
+		t.Fatal(err)
+	}
+	list, total, err := m.Summaries(db, "lib", nil, "系列", 2, 1)
+	if err != nil || total != 2 || len(list) != 1 || list[0].Name != n.Name || list[0].Count != 2 {
+		t.Fatal(list, total, err)
+	}
+	next, err := m.Rename(db, "lib", g, "新名称", n.Version)
+	if err != nil || next.Version == n.Version {
+		t.Fatal(next, err)
+	}
+	if _, err = m.Rename(db, "lib", g, "", n.Version); err == nil {
+		t.Fatal("stale clear")
+	}
+	if _, err = m.Rename(db, "lib", g, "   ", next.Version); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Rename(db, "lib", g, "again", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err = m.Remove(db, "lib", g, []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Rename(db, "lib", g, "ghost", ""); err == nil {
+		t.Fatal("renamed dissolved group")
+	}
+	names, err := m.Names(db, "lib", []string{g, other})
+	if err != nil || len(names) != 1 || names[other].Name != n.Name {
+		t.Fatal(names, err)
+	}
+	if err = (Resources{}).DeleteByFilesBasesID(db, "lib"); err != nil {
+		t.Fatal(err)
+	}
+	names, err = m.Names(db, "lib", []string{other})
+	if err != nil || len(names) != 0 {
+		t.Fatal(names, err)
+	}
+}
+
+func TestGroupNameLiteralSearch(t *testing.T) {
+	db := resourceGroupsTestDB(t)
+	m := ResourceGroups{}
+	g, err := m.Create(db, "lib", []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Create(db, "lib", []string{"c", "d"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Rename(db, "lib", g, "100%_特别!", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{"%", "_", "!", "100%_特别!"} {
+		rows, total, err := m.Summaries(db, "lib", nil, q, 1, 20)
+		if err != nil || total != 1 || len(rows) != 1 || rows[0].ID != g {
+			t.Errorf("search %q: total %d, err %v", q, total, err)
+		}
+	}
+}
+
+func TestGroupNameScopeAndRollback(t *testing.T) {
+	db := resourceGroupsTestDB(t)
+	if err := RegisterAccessScope(db); err != nil {
+		t.Fatal(err)
+	}
+	m := ResourceGroups{}
+	g, err := m.Create(db, "lib", []string{"a", "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = m.Rename(db, "lib", g, "系列", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, library := range []string{"lib", "other"} {
+		scoped := WithAccessScope(db, &AccessScope{Restricted: true, Libraries: []string{library}})
+		rows, total, err := m.Summaries(scoped, "lib", []string{g}, "系列", 1, 20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if library == "lib" && (total != 1 || len(rows) != 1 || rows[0].Name != "系列") {
+			t.Fatal(rows, total)
+		}
+		if library != "lib" && (total != 0 || len(rows) != 0) {
+			t.Fatal("cross library summary", rows, total)
+		}
+	}
+	if err := db.Exec("CREATE TRIGGER block_group_cleanup BEFORE DELETE ON resource_group_names BEGIN SELECT RAISE(ABORT, 'blocked'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Remove(db, "lib", g, []string{"a"}); err == nil {
+		t.Fatal("expected rollback")
+	}
+	if len(resourceGroupIDs(t, db, g)) != 2 {
+		t.Fatal("group members lost")
+	}
+	names, err := m.Names(db, "lib", []string{g})
+	if err != nil || names[g].Name != "系列" {
+		t.Fatal(names, err)
+	}
+}
+
+func TestResourceGroupNameUpgrade(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = DB_Init(db); err != nil {
+		t.Fatal(err)
+	}
+	// 在内存测试库中恢复至尚未加入组名的结构及迁移记录。
+	if err = db.Migrator().DropTable(&ResourceGroupName{}); err != nil {
+		t.Fatal(err)
+	}
+	result := db.Exec("DELETE FROM migrations WHERE id = ?", "resource_group_names_v1")
+	if result.Error != nil || result.RowsAffected != 1 {
+		t.Fatal(result.Error, result.RowsAffected)
+	}
+	for i, id := range []string{"b", "a"} {
+		if err = db.Create(&Resources{ID: id, FilesBasesID: "lib", AssociationGroupID: "old", AssociationGroupSort: i}).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err = AutoDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	m := ResourceGroups{}
+	rows, total, err := m.Summaries(db, "lib", nil, "", 1, 20)
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].Name != "" || rows[0].Preview[0].ID != "b" {
+		t.Fatal(rows, total, err)
+	}
+	name, err := m.Rename(db, "lib", "old", "老组🎬", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = AutoDatabase(db); err != nil {
+		t.Fatal(err)
+	}
+	names, err := m.Names(db, "lib", []string{"old"})
+	if err != nil || names["old"].Name != name.Name || names["old"].Version != name.Version {
+		t.Fatal(names, err)
 	}
 }

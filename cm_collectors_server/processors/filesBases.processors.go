@@ -444,6 +444,9 @@ func (accountProcessor FilesBases) DeleteByID(id string) error {
 		if err := (models.FilesBasesSetting{}).DeleteByFilesBasesID(tx, id); err != nil {
 			return err
 		}
+		if err := tx.Where("filesBases_id = ?", id).Delete(&models.ResourceGroupName{}).Error; err != nil {
+			return err
+		}
 		if err := (models.SearchFavorite{}).DeleteByFilesBasesID(tx, id); err != nil {
 			return err
 		}

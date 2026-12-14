@@ -804,6 +804,9 @@ func (Resources) DeleteByFilesBasesID(db *gorm.DB, filesBases_id string) error {
 		if err := tx.Where("resources_id IN (?)", ids).Delete(&ResourcePlayDaily{}).Error; err != nil {
 			return err
 		}
-		return tx.Unscoped().Where("filesBases_id = ?", filesBases_id).Delete(&Resources{}).Error
+		if err := tx.Unscoped().Where("filesBases_id = ?", filesBases_id).Delete(&Resources{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("filesBases_id = ?", filesBases_id).Delete(&ResourceGroupName{}).Error
 	})
 }

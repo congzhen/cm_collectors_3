@@ -198,6 +198,7 @@ func AdminRouter(router *gin.Engine) {
 	routerGroup.DELETE("database/deleteAutoBackup/:fileName", controllers.App{}.DeleteAutoBackup)
 
 	routerGroup.POST("resource/create", controllers.Resource{}.CreateResource)
+	routerGroup.POST("resource/groups/names", controllers.ResourceGroups{}.Names)
 	routerGroup.POST("resource/groups/manage/:action", controllers.ResourceGroups{}.Mutate)
 	routerGroup.PUT("filesBases/resourceGroupDisplay", controllers.ResourceGroups{}.SetDisplay)
 	routerGroup.PUT("filesBases/categoryBrowse", controllers.CategoryBrowse{}.Settings)

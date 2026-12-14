@@ -108,7 +108,7 @@ func applyAccessScope(db *gorm.DB) {
 	switch source {
 	case "search_favorites":
 		add(col("files_bases_id")+" IN ?", s.Libraries)
-	case "resources", "filesRelatedPerformerBases", "tagClass", "filesBasesSetting":
+	case "resource_group_names", "resources", "filesRelatedPerformerBases", "tagClass", "filesBasesSetting":
 		add(col("filesBases_id")+" IN ?", s.Libraries)
 	case "filesBases":
 		add(col("id")+" IN ?", s.Libraries)

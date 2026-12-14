@@ -1,5 +1,5 @@
 <template>
-  <contentRightClickMenu :resource="props.resource">
+  <contentRightClickMenu v-slot="{ displayTitle }" :resource="props.resource">
     <div class="content-style content-style2">
       <div class="content-cover"
         :style="{ width: coverPosterSize_C.width + 'px', height: coverPosterSize_C.height + 'px' }">
@@ -10,7 +10,7 @@
           <contentTagDisplay :resource="props.resource"></contentTagDisplay>
         </div>
         <div class="cover-title-overlay">
-          <h4 class="title" :title="props.resource.title" :style="titleStyleObj_C">{{ props.resource.title }}</h4>
+          <h4 class="title" :title="displayTitle" :style="titleStyleObj_C">{{ displayTitle }}</h4>
         </div>
         <div class="play-icon" @click.stop="playResource(props.resource)">
           <span class="play-icon-surface">

@@ -10,7 +10,7 @@ export interface ResourceSelection {
 
 export const resourceSelectionKey: InjectionKey<ResourceSelection> = Symbol('resource-selection');
 
-// 本页组号按此列表循环配色，保持卡片和两种表格中的标记一致。
+// 分组 ID 映射到固定配色，保持卡片和两种表格中的标记一致。
 export const RESOURCE_GROUP_MARK_COLORS = [
   { background: '#dbeafe', text: '#1e40af', border: '#93c5fd' },
   { background: '#d1fae5', text: '#065f46', border: '#6ee7b7' },

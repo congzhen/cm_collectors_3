@@ -1,13 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import ElementPlus, { ElPagination, ElPopover, ElMessage } from 'element-plus';
+import { eventBus } from '@/main';
 import ContentView from '../ContentView.vue';
 import ContentList from '@/components/content/contentList.vue';
 import ContentListAdmin from '@/components/content/contentListAdmin.vue';
 import CoverAdjuster from '@/components/setting/fileDatabaseSetting/coverAdjuster.vue';
 import { appStoreData } from '@/storeData/app.storeData';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), stats: vi.fn(), setDisplay: vi.fn(), summaries: vi.fn(), categoryRefresh:vi.fn() }));
+const mocks = vi.hoisted(() => ({ on: vi.fn(), list: vi.fn(), stats: vi.fn(), setDisplay: vi.fn(), summaries: vi.fn(), categoryRefresh:vi.fn() }));
 vi.mock('@/components/content/CategoryBrowse.vue',()=>({default:{
   name:'CategoryBrowse',
   props:{externalFooter:Boolean},
@@ -15,13 +16,13 @@ vi.mock('@/components/content/CategoryBrowse.vue',()=>({default:{
   data:()=>({pagination:{page:1,pageSize:2,total:8,visible:true,summary:'共 4 个分类 · 8 个展示组 · 16 个资源'}}),
   methods:{refresh:mocks.categoryRefresh,showDataList:()=>[],setPage(this:{pagination:{page:number}},value:number){this.pagination.page=value;}},
 }}));
-vi.mock('@/main', () => ({ eventBus: { on: vi.fn(), off: vi.fn() } }));
+vi.mock('@/main', () => ({ eventBus: { on: mocks.on, off: vi.fn() } }));
 vi.mock('@/assets/debounce', () => ({ debounce: (fn: (...args: unknown[]) => unknown) => fn }));
 vi.mock('@/server/resourceGroup.server', () => ({ resourceGroupServer: { setDisplay: mocks.setDisplay, summaries: mocks.summaries } }));
 vi.mock('@/server/resource.server', () => ({ resourceServer: { dataList: mocks.list, fileSizeStats: mocks.stats } }));
 vi.mock('@/storeData/app.storeData', async () => {
   const { reactive } = await import('vue');
-  const store = reactive({ currentFilesBases: { id: 'library' }, currentConfigApp: { pageLimit: 2 }, appConfig: {}, adminResourceStatus: true });
+  const store = reactive({ currentFilesBases: { id: 'library' }, currentConfigApp: { pageLimit: 2 }, appConfig: {}, displayAdminFn: true, adminResourceStatus: true });
   return { appStoreData: () => store };
 });
 vi.mock('@/storeData/search.storeData', () => ({ searchStoreData: () => ({ searchData: {} }) }));
@@ -44,6 +45,50 @@ beforeEach(() => {
   mocks.setDisplay.mockResolvedValue({ status: true, data: true });
   mocks.list.mockResolvedValue(response(['a', 'b'], 3));
   mocks.stats.mockResolvedValue({ status: true, data: { totalSize: 1, totalFiles: 1, countedFiles: 1, uncountedFiles: 0 } });
+});
+
+it('普通用户即使保留了管理状态也不能进入管理面板', async () => {
+  Object.assign(appStoreData(), { displayAdminFn: false });
+  const wrapper = mountView();
+  try {
+    await flushPromises();
+    expect(wrapper.findComponent(ContentListAdmin).exists()).toBe(false);
+    expect(wrapper.findComponent(ContentList).exists()).toBe(true);
+  } finally {
+    wrapper.unmount();
+    Object.assign(appStoreData(), { displayAdminFn: true });
+  }
+});
+
+it('进出管理模式后弃用旧的组名摘要，即使本页成员没有变化', async () => {
+  appStoreData().adminResourceStatus = false;
+  mocks.list.mockResolvedValue({status:true,data:{dataList:[{id:'a',associationGroupId:'g'}],total:1}});
+  mocks.summaries.mockResolvedValue({status:true,data:{dataList:[{id:'g',name:'旧名'}],total:1}});
+  const wrapper = mountView();
+  try {
+    await flushPromises();
+    expect(wrapper.getComponent(ContentList).props('groupPage')?.summaries[0].name).toBe('旧名');
+    appStoreData().adminResourceStatus = true;
+    await flushPromises();
+    appStoreData().adminResourceStatus = false;
+    await flushPromises();
+    expect(wrapper.getComponent(ContentList).props('groupPage')).toBeUndefined();
+  } finally { wrapper.unmount(); }
+});
+
+it('只为当前库刷新改名后的列表，并在卸载时解除监听', async () => {
+  const wrapper = mountView();
+  await flushPromises();
+  const handler = mocks.on.mock.calls.find(call=>call[0]==='resource-group-renamed')![1] as (library:string)=>void;
+  const calls=mocks.list.mock.calls.length;
+  handler('other');
+  await flushPromises();
+  expect(mocks.list).toHaveBeenCalledTimes(calls);
+  handler('library');
+  await flushPromises();
+  expect(mocks.list).toHaveBeenCalledTimes(calls+1);
+  wrapper.unmount();
+  expect(eventBus.off).toHaveBeenCalledWith('resource-group-renamed',handler);
 });
 
 it('分类浏览初次挂载不重复刷新，外部刷新等待数据完成后再回调',async()=>{
@@ -251,6 +296,10 @@ it('组摘要失败不阻断资源显示，等待摘要时旧页请求也不能�
   expect(wrapper.vm.showDataList()).toEqual([{id:'latest'}]);
   mocks.list.mockResolvedValue({status:true,data:{dataList:[item],total:1}});mocks.summaries.mockRejectedValueOnce(new Error('offline'));
   void wrapper.vm.init_DataList();await flushPromises();expect(wrapper.vm.showDataList()).toEqual([item]);
+  expect(wrapper.getComponent(ContentList).props('groupPage')).toBeUndefined();
+  mocks.summaries.mockResolvedValueOnce({status:false,statusCode:403,transportError:false});
+  void wrapper.vm.init_DataList();await flushPromises();
+  expect(wrapper.getComponent(ContentList).props('groupPage')?.summaries).toEqual([]);
  }finally{wrapper.unmount();}
 });
 
