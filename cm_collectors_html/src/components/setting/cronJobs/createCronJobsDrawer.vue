@@ -13,13 +13,14 @@
                 <selectFilesBases v-if="formData.scopeMode === 'selected'" v-model="formData.filesBasesIds" multiple />
               </div>
             </template>
-            <selectFilesBases v-else v-model="formData.filesBases_id"></selectFilesBases>
+            <selectFilesBases v-else v-model="formData.filesBases_id" @change="append.paths = []"></selectFilesBases>
           </el-form-item>
           <el-alert v-else class="global-task-alert" title="该任务作用于全局演员头像缓存，不需要选择文件库。"
             type="info" :closable="false" show-icon />
           <el-form-item label="任务类型">
-            <el-radio-group v-model="formData.jobs_type" class="task-type-group">
+            <el-radio-group v-model="formData.jobs_type" :disabled="editingAuto" class="task-type-group">
               <el-radio-button label="导入" value="import" />
+              <el-radio-button v-if="!editingOther" label="自动追加导入" value="autoAppend" />
               <el-radio-button label="刮削资源" value="scraperResource" />
               <el-radio-button label="刮削演员" value="scraperPerformer" />
               <el-radio-button label="清理" value="clear" />
@@ -45,7 +46,9 @@
               </el-select>
             </el-form-item>
           </template>
-          <el-form-item label="计划任务设定 (Cron表达式: 秒 分 时 日 月 周)">
+          <AutoAppendFields v-if="isAuto" :key="formData.id" v-model="append" v-model:period="period"
+            :library="formData.filesBases_id" :has-import="jobs.some(j => j.jobs_type === 'import' && j.filesBases_id === formData.filesBases_id)" />
+          <el-form-item v-else label="计划任务设定 (Cron表达式: 秒 分 时 日 月 周)">
             <div class="cron-expression-container">
               <div class="cron-expression-row">
                 <el-select v-model="cronParts.second" placeholder="秒">
@@ -85,6 +88,8 @@
   </div>
 </template>
 <script setup lang="ts">
+import AutoAppendFields from './autoAppendFields.vue';
+import { appendConfig, appendPeriods } from './autoAppend';
 import { debounceNow } from '@/assets/debounce';
 import { messageBoxAlert } from '@/common/messageBox';
 import drawerCommon from '@/components/com/dialog/drawer-common.vue';
@@ -92,6 +97,12 @@ import selectFilesBases from '@/components/com/form/selectFilesBases.vue';
 import type { I_cronJobs, I_cronJobs_info } from '@/dataType/cronJobs.dataType';
 import { cronJobsServer } from '@/server/cronJobs.server';
 import { computed, ref, reactive, nextTick } from 'vue';
+
+const { jobs = [] } = defineProps<{ jobs?: I_cronJobs_info[] }>();
+const append = ref(appendConfig());
+const period = ref(appendPeriods[0][0]);
+const editingAuto = ref(false);
+const editingOther = ref(false);
 
 // 定义各个字段的选项
 const secondsOptions = [
@@ -241,6 +252,7 @@ const videoMetadataConfig = reactive({
 });
 const loading = ref(false);
 let mode: 'add' | 'edit' = 'add';
+const isAuto = computed(() => formData.value.jobs_type === 'autoAppend');
 const requiresFilesBase = computed(() => formData.value.jobs_type !== 'clearPerformerAvatarCache');
 const isVideoMetadataJob = computed(() => formData.value.jobs_type === 'videoMetadata');
 
@@ -322,6 +334,10 @@ watch(cronParts, () => {
 
 const init = (_mode: 'add' | 'edit' = 'add', _info: I_cronJobs_info | null = null) => {
   mode = _mode;
+  editingAuto.value = mode === 'edit' && _info?.jobs_type === 'autoAppend';
+  editingOther.value = mode === 'edit' && !editingAuto.value;
+  append.value = appendConfig(editingAuto.value ? _info?.configJsonData : undefined);
+  period.value = editingAuto.value && _info ? _info.cron_expression : appendPeriods[0][0];
   if (_mode == 'edit' && _info != null) {
     formData.value.id = _info.id;
     formData.value.jobs_type = _info.jobs_type;
@@ -382,7 +398,15 @@ const init = (_mode: 'add' | 'edit' = 'add', _info: I_cronJobs_info | null = nul
 }
 
 const submitHandle = debounceNow(async () => {
-  console.log(formData.value)
+  if (isAuto.value && (!Number.isInteger(append.value.stableSeconds) || !Number.isInteger(append.value.maxItems))) {
+    messageBoxAlert({ text: '请填写文件稳定观察时间和每轮导入上限', type: 'warning' });
+    return;
+  }
+  if (isAuto.value && !append.value.paths.length) {
+    messageBoxAlert({ text: '请至少选择一个扫描目录', type: 'warning' });
+    return;
+  }
+  formData.value.cron_expression = isAuto.value ? period.value : generatecron_expression();
   if (isVideoMetadataJob.value && formData.value.scopeMode === 'selected' && formData.value.filesBasesIds.length === 0) {
     messageBoxAlert({ text: '请选择至少一个执行文件库', type: 'warning' });
     return;
@@ -397,7 +421,7 @@ const submitHandle = debounceNow(async () => {
   } else {
     formData.value.scopeMode = requiresFilesBase.value ? 'selected' : 'all';
     formData.value.filesBasesIds = formData.value.filesBases_id ? [formData.value.filesBases_id] : [];
-    formData.value.configJsonData = '';
+    formData.value.configJsonData = isAuto.value ? JSON.stringify(append.value) : '';
   }
   try {
     loading.value = true;

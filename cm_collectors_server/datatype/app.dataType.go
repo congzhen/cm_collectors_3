@@ -31,6 +31,7 @@ const (
 type E_cronJobsType string
 
 const (
+	E_cronJobsType_AutoAppend                E_cronJobsType = "autoAppend"
 	E_cronJobsType_Import                    E_cronJobsType = "import"
 	E_cronJobsType_ScraperResource           E_cronJobsType = "scraperResource"
 	E_cronJobsType_ScraperPerformer          E_cronJobsType = "scraperPerformer"

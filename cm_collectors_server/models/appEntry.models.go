@@ -410,6 +410,15 @@ func AutoDatabase(db *gorm.DB) error {
 			},
 		},
 		{
+			ID: "cron_auto_append_summary",
+			Migrate: func(tx *gorm.DB) error {
+				if tx.Migrator().HasColumn(&CronJobs{}, "LastExecSummary") {
+					return nil
+				}
+				return tx.Migrator().AddColumn(&CronJobs{}, "LastExecSummary")
+			},
+		},
+		{
 			ID: "video_metadata_collection",
 			Migrate: func(tx *gorm.DB) error {
 				if err := tx.AutoMigrate(

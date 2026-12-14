@@ -28,7 +28,26 @@
             </div>
 
             <div class="job-card__body">
-              <div class="job-detail">
+              <template v-if="job.jobs_type === 'autoAppend'">
+                <div class="job-detail">
+                  <span class="detail-label">执行周期</span>
+                  <span>{{ appendPeriods.find(([v]) => v === job.cron_expression)?.[1] }}</span>
+                </div>
+                <el-tooltip placement="top" :content="appendConfig(job.configJsonData).paths.join('、')">
+                  <div class="job-detail">扫描目录 · {{ appendConfig(job.configJsonData).paths.length }} 个</div>
+                </el-tooltip>
+                <template v-for="report in [appendReport(job.last_exec_summary)]" :key="job.id">
+                  <div v-if="report" class="append-result">
+                    <div>扫描 {{ report.scanned }} · 已有 {{ report.existing }} · 新增资源 {{ report.created }} · 追加分集 {{ report.episodes }}</div>
+                    <div>等待稳定 {{ report.waiting }} · 延后 {{ report.deferred }} · 异常 {{ report.failed }} · 提醒 {{ report.warnings }}</div>
+                    <details v-if="report.issues?.length">
+                      <summary>查看异常（最多 5 项）</summary>
+                      <div v-for="(issue, index) in report.issues" :key="index">{{ issue }}</div>
+                    </details>
+                  </div>
+                </template>
+              </template>
+              <div v-else class="job-detail">
                 <span class="detail-label">Cron表达式</span>
                 <span class="detail-value">{{ job.cron_expression }}</span>
               </div>
@@ -53,7 +72,7 @@
             <div class="job-card__footer">
               <div>
                 <el-button type="primary" size="small" @click="execJob(job)" class="action-btn"
-                  :loading="executingJobIds.has(job.id)" :disabled="isJobRunning(job)">
+                  :loading="executingJobIds.has(job.id)" :disabled="isJobRunning(job) || paused(job)">
                   <el-icon>
                     <Bell />
                   </el-icon>
@@ -81,10 +100,11 @@
     </div>
   </div>
 
-  <createCronJobsDrawer ref="createCronJobsDrawerRef" @success="getCronJobsList"></createCronJobsDrawer>
+  <createCronJobsDrawer :jobs="cronJobsList" ref="createCronJobsDrawerRef" @success="getCronJobsList"></createCronJobsDrawer>
 </template>
 
 <script setup lang="ts">
+import { appendConfig, appendReport, appendPeriods } from './autoAppend';
 import { onMounted, onUnmounted, reactive, ref } from 'vue';
 import createCronJobsDrawer from './createCronJobsDrawer.vue';
 import { messageBox, messageBoxConfirm } from '@/common/messageBox';
@@ -141,7 +161,7 @@ const execJob = (job: I_cronJobs_info) => {
       try {
         const result = await cronJobsServer.exec(job.id);
         if (result && result.status) {
-          messageBox({ text: '执行成功', type: 'success' });
+          messageBox({ text: job.jobs_type === 'autoAppend' ? '已启动后台追加任务' : '执行成功', type: 'success' });
         } else {
           messageBox({ text: result.msg, type: 'error' });
         }
@@ -185,6 +205,7 @@ const deleteJob = (job: I_cronJobs_info) => {
 // 获取任务类型名称
 const getJobTypeName = (type: string): string => {
   switch (type) {
+    case 'autoAppend': return '自动追加导入';
     case 'import': return '导入';
     case 'scraperResource': return '刮削资源';
     case 'scraperPerformer': return '刮削演员';
@@ -200,6 +221,7 @@ const getJobTypeName = (type: string): string => {
 // 获取任务类型样式类
 const getJobTypeClass = (type: string): string => {
   switch (type) {
+    case 'autoAppend':
     case 'import': return 'job-type--import';
     case 'scraperResource': return 'job-type--scraper';
     case 'scraperPerformer': return 'job-type--performer';
@@ -224,6 +246,8 @@ const getJobScopeName = (job: I_cronJobs_info): string => {
 // 获取状态文本
 const getStatusText = (job: I_cronJobs_info): string => {
   if (isJobRunning(job)) return '执行中';
+  if (paused(job)) return '已暂停';
+  if (job.jobs_type === 'autoAppend' && appendReport(job.last_exec_summary)?.state) return appendReport(job.last_exec_summary)!.state;
   if (job.last_exec_status) return '成功';
   if (job.last_exec_at) return '失败';
   return '未执行';
@@ -232,11 +256,13 @@ const getStatusText = (job: I_cronJobs_info): string => {
 // 获取状态标签类型
 const getStatusType = (job: I_cronJobs_info): 'success' | 'warning' | 'danger' | 'info' => {
   if (isJobRunning(job)) return 'warning';
+  if (paused(job)) return 'info';
   if (job.last_exec_status) return 'success';
   if (job.last_exec_at) return 'danger';
   return 'info';
 };
 
+const paused = (job: I_cronJobs_info) => job.jobs_type === 'autoAppend' && appendConfig(job.configJsonData).paused;
 const isJobRunning = (job: I_cronJobs_info): boolean => {
   return job.running || executingJobIds.has(job.id);
 };
@@ -267,6 +293,14 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 @use '../settingsModules' as modules;
+
+.append-result {
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  color: var(--el-text-color-regular);
+  summary { cursor: pointer; color: var(--el-color-warning); }
+}
 
 .cron-jobs-modern {
   .container {

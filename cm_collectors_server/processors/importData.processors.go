@@ -29,6 +29,7 @@ import (
 )
 
 type ImportData struct {
+	auto     *appendAttempt
 	ctx      context.Context
 	warnings *[]string
 }
@@ -77,6 +78,7 @@ func (ImportData) UpdateScanDiskConfig(filesBasesId, defaultConfigJson string) e
 //   - []string: 不存在于数据库中的新文件路径列表
 //   - error: 执行过程中可能出现的错误
 func (ImportData) ScanDiskImportPaths(filesBasesId string, config datatype.Config_ScanDisk, saveConfig bool) ([]string, error) {
+	defer importbatch.Global.TrackLibrary(filesBasesId)()
 	filesPaths, err := utils.GetFilesByExtensions(config.ScanDiskPaths, config.VideoSuffixName, true)
 	if err != nil {
 		return nil, err
@@ -135,6 +137,9 @@ func (t ImportData) ScanDiskImportData(filesBasesId, filePath string, config dat
 	if filesBasesId == "" {
 		return fmt.Errorf("文件库不能为空")
 	}
+	if t.auto == nil {
+		defer importbatch.Global.TrackLibrary(filesBasesId)()
+	}
 	unlock, err := importbatch.LibraryLocks.Acquire(t.context(), filesBasesId)
 	if err != nil {
 		return err
@@ -143,6 +148,11 @@ func (t ImportData) ScanDiskImportData(filesBasesId, filePath string, config dat
 	exists := utils.FileExists(filePath)
 	if !exists {
 		return fmt.Errorf("文件不存在")
+	}
+	if t.auto != nil {
+		if err := t.auto.check(); err != nil {
+			return err
+		}
 	}
 	existingBySrc, err := (models.ResourcesDramaSeries{}).ListBySrcInLibrary(core.DBS(), filesBasesId, filePath)
 	if err != nil {
@@ -161,11 +171,26 @@ func (t ImportData) ScanDiskImportData(filesBasesId, filePath string, config dat
 	// Existing paths keep their owner during cover imports. Only new paths may
 	// join another resource; otherwise a folder match can duplicate an episode.
 	if len(*existingBySrc) == 0 && (config.FolderToSeries || config.SimilarNameToSeries) {
-		resourcesDramaSeries, err := ResourcesDramaSeries{}.FindDramaSeriesSlcBySearchPath(filesBasesId, fileDir)
+		var resourcesDramaSeries *[]models.DramaSeriesWithResource
+		if t.auto != nil {
+			resourcesDramaSeries, err = appendDirectorySeries(filesBasesId, fileDir)
+		} else {
+			resourcesDramaSeries, err = ResourcesDramaSeries{}.FindDramaSeriesSlcBySearchPath(filesBasesId, fileDir)
+		}
 		if err != nil {
 			return err
 		}
-		if config.SimilarNameToSeries && !config.FolderToSeries {
+		if t.auto != nil {
+			for _, item := range *resourcesDramaSeries {
+				if pathKey(item.Src) == pathKey(filePath) {
+					return nil
+				}
+			}
+			resourcesDramaSeries, err = autoSeriesTarget(*resourcesDramaSeries, fileName, config.FolderToSeries)
+			if err != nil {
+				return err
+			}
+		} else if config.SimilarNameToSeries && !config.FolderToSeries {
 			// “同一文件夹合并”优先级更高；只有未开启完整文件夹合并时，才做相似名称过滤。
 			resourcesDramaSeries = t.filterSimilarNameDramaSeries(resourcesDramaSeries, fileName)
 		} else if len(*resourcesDramaSeries) > 0 {
@@ -195,11 +220,38 @@ func (t ImportData) ScanDiskImportData(filesBasesId, filePath string, config dat
 				if err := t.context().Err(); err != nil {
 					return err
 				}
-				newDramaSeries, err := ResourcesDramaSeries{}.Create(core.DBS(), resourcesID, filePath, len(*resourcesDramaSeries))
+				next := len(*resourcesDramaSeries)
+				if t.auto != nil {
+					if err := t.auto.check(); err != nil {
+						return err
+					}
+					var latest struct {
+						Next     int
+						Existing int
+					}
+					if err := core.DBS().Model(&models.ResourcesDramaSeries{}).Select("COALESCE(MAX(sort), -1) + 1 AS next, COUNT(*) AS existing").Where("resources_id = ?", resourcesID).Scan(&latest).Error; err != nil {
+						return err
+					}
+					if latest.Existing == 0 {
+						return errChanged
+					}
+					next = latest.Next
+					owners, e := (models.ResourcesDramaSeries{}).ListBySrcInLibrary(core.DBS(), filesBasesId, filePath)
+					if e != nil {
+						return e
+					}
+					if len(*owners) > 0 {
+						return nil
+					}
+				}
+				newDramaSeries, err := ResourcesDramaSeries{}.Create(core.DBS(), resourcesID, filePath, next)
 				if err != nil {
 					return err
 				}
 				saved = true
+				if t.auto != nil {
+					t.auto.episode = true
+				}
 				// 追加分集不会经过 CreateResource/UpdateResource，需要单独触发新分集的视频信息采集。
 				VideoMetadata{}.TriggerForNewDramaSeries(newDramaSeries)
 				AutoBackup{}.RecordResourceChanges(1)
@@ -259,6 +311,9 @@ func (t ImportData) ScanDiskImportData(filesBasesId, filePath string, config dat
 		return err
 	}
 	if len(*resourcesDramaSeriesScl) > 0 {
+		if t.auto != nil {
+			return nil
+		}
 		//如果已经存在，则更新
 		resourceID := (*resourcesDramaSeriesScl)[0].ResourcesID
 		resourceDataParam.Resource.ID = resourceID
@@ -277,7 +332,16 @@ func (t ImportData) ScanDiskImportData(filesBasesId, filePath string, config dat
 		if err := t.context().Err(); err != nil {
 			return err
 		}
+		if t.auto != nil {
+			if e := t.auto.check(); e != nil {
+				return e
+			}
+		}
 		_, err = Resources{}.CreateResource(&resourceDataParam)
+		if t.auto != nil {
+			var committed *resourceCommittedError
+			t.auto.created = err == nil || errors.As(err, &committed)
+		}
 		return err
 	}
 }

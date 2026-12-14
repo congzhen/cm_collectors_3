@@ -16,6 +16,7 @@ type entry struct {
 type Gate struct {
 	sync.Mutex
 	entries    map[string]entry
+	foreground map[string]int
 	inflight   int
 	quietUntil time.Time
 	now        func() time.Time
@@ -49,6 +50,41 @@ func (g *Gate) End(id string) {
 		delete(g.entries, id)
 		g.quietUntil = g.now().Add(QuietWindow)
 	}
+}
+
+// TrackLibrary covers discovery before the UI creates its batch and standalone
+// imports without a lease. Discovery alone must not delay backups.
+func (g *Gate) TrackLibrary(library string) func() {
+	g.Lock()
+	if g.foreground == nil {
+		g.foreground = make(map[string]int)
+	}
+	g.foreground[library]++
+	g.Unlock()
+	return sync.OnceFunc(func() {
+		g.Lock()
+		defer g.Unlock()
+		g.foreground[library]--
+		if g.foreground[library] == 0 {
+			delete(g.foreground, library)
+		}
+	})
+}
+
+// ActiveLibrary lets a scheduled append yield to an interactive batch.
+func (g *Gate) ActiveLibrary(library string) bool {
+	g.Lock()
+	defer g.Unlock()
+	g.expireLocked(g.now())
+	if g.foreground[library] > 0 {
+		return true
+	}
+	for _, e := range g.entries {
+		if e.library == library {
+			return true
+		}
+	}
+	return false
 }
 
 // Hold protects in-flight requests and scheduled imports even if a UI lease expires.

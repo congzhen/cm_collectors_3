@@ -71,3 +71,24 @@ func TestAdmissionPropagatesFailure(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 }
+
+func TestScanPriorityIsPerLibraryAndIndependentOfBackup(t *testing.T) {
+	g := New()
+	scan := g.TrackLibrary("A")
+	write := g.TrackLibrary("A")
+	if !g.ActiveLibrary("A") || g.ActiveLibrary("B") {
+		t.Fatal("wrong library blocked")
+	}
+	if ok, err := g.AdmitBackup(func() error { return nil }); err != nil || !ok {
+		t.Fatal("discovery delayed backup")
+	}
+	scan()
+	scan()
+	if !g.ActiveLibrary("A") {
+		t.Fatal("concurrent request lost")
+	}
+	write()
+	if g.ActiveLibrary("A") {
+		t.Fatal("library still busy")
+	}
+}

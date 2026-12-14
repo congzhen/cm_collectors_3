@@ -57,6 +57,16 @@ func (t CronJobsExec) RegCronJobs() error {
 	}
 
 	for _, job := range *list {
+		if job.JobsType == datatype.E_cronJobsType_AutoAppend {
+			cfg, e := parseAppend(job.ConfigJsonData)
+			if e != nil || !validAppendPeriod(job.CronExpression) {
+				fmt.Printf("跳过配置无效的自动追加任务 %s\n", job.ID)
+				continue
+			}
+			if cfg.Paused {
+				continue
+			}
+		}
 		// 创建局部变量副本以避免闭包问题
 		jobCopy := job
 
@@ -86,14 +96,44 @@ func (t CronJobsExec) RegCronJobs() error {
 	return nil
 }
 func (t CronJobsExec) ExecuteJob(data models.CronJobs) error {
+	return t.startJob(data, false)
+}
+func (t CronJobsExec) startJob(data models.CronJobs, async bool) error {
+	if data.JobsType == datatype.E_cronJobsType_AutoAppend {
+		cfg, e := parseAppend(data.ConfigJsonData)
+		if e != nil {
+			return e
+		}
+		if cfg.Paused {
+			return fmt.Errorf("任务已暂停")
+		}
+	}
 	if !maintenance.Begin() {
 		return maintenance.ErrPaused
 	}
-	defer maintenance.End()
 	if !cronJobExecutions.tryStart(data.ID) {
+		maintenance.End()
 		return errorMessage.Err_CronJobs_Running
 	}
-	defer cronJobExecutions.finish(data.ID)
+	run := func() error {
+		defer maintenance.End()
+		defer cronJobExecutions.finish(data.ID)
+		if data.JobsType == datatype.E_cronJobsType_AutoAppend {
+			return executeAppend(data)
+		}
+		return t.runRegistered(data)
+	}
+	if async {
+		go func() {
+			if err := run(); err != nil {
+				fmt.Println("自动追加任务", data.ID, err)
+			}
+		}()
+		return nil
+	}
+	return run()
+}
+func (t CronJobsExec) runRegistered(data models.CronJobs) error {
 
 	// 执行任务核心逻辑
 	err := t.executeJobTask(data)
@@ -296,6 +336,7 @@ func (t CronJobsExec) cronJobs_VideoMetadata(data models.CronJobs) error {
 
 // 导入任务处理
 func (t CronJobsExec) cronJobs_Import(data models.CronJobs) error {
+	defer importbatch.Global.TrackLibrary(data.FilesBasesId)()
 	release := importbatch.Global.Hold()
 	defer release()
 	fmt.Println("执行计划任务:", data.FilesBases.Name, data.JobsType, data.CronExpression)

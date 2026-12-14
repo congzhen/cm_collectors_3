@@ -6,11 +6,15 @@ import (
 	"cm_collectors_server/errorMessage"
 	"cm_collectors_server/models"
 	"errors"
+	"slices"
+	"sync"
 
 	"gorm.io/gorm"
 )
 
 type CronJobs struct{}
+
+var cronEdits sync.Mutex
 
 func (CronJobs) DataList() (*[]models.CronJobs, error) {
 	list, err := models.CronJobs{}.DataList(core.DBS())
@@ -29,13 +33,16 @@ func (CronJobs) InfoByID_DB(db *gorm.DB, id string) (*models.CronJobs, error) {
 		err = errorMessage.Err_CronJobs_Not_Found
 		return info, err
 	}
-	return info, nil
+	return info, err
 }
 
 func (t CronJobs) Exec(id string) error {
 	info, err := t.InfoByID_DB(core.DBS(), id)
 	if err != nil {
 		return err
+	}
+	if info.JobsType == datatype.E_cronJobsType_AutoAppend {
+		return CronJobsExec{}.startJob(*info, true)
 	}
 	return CronJobsExec{}.ExecuteJob(*info)
 }
@@ -49,6 +56,11 @@ func (t CronJobs) Create(filesBasesID string, jobsType datatype.E_cronJobsType, 
 func (t CronJobs) CreateScoped(par datatype.ReqParam_CreateCronJobs) (*models.CronJobs, error) {
 	normalizeCronJobScope(&par)
 	if err := validateCronJobScopeSelection(par.ScopeMode, par.FilesBasesIds, par.JobsType); err != nil {
+		return nil, err
+	}
+	cronEdits.Lock()
+	defer cronEdits.Unlock()
+	if err := validateAppend("", par); err != nil {
 		return nil, err
 	}
 	db := core.DBS()
@@ -104,7 +116,16 @@ func (t CronJobs) UpdateScoped(id string, par datatype.ReqParam_CreateCronJobs) 
 	if err := validateCronJobScopeSelection(par.ScopeMode, par.FilesBasesIds, par.JobsType); err != nil {
 		return nil, err
 	}
+	cronEdits.Lock()
+	defer cronEdits.Unlock()
 	db := core.DBS()
+	old, err := t.InfoByID_DB(db, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateAppend(id, par); err != nil {
+		return nil, err
+	}
 	cronJobsModels := models.CronJobs{
 		ID:             id,
 		FilesBasesId:   firstString(par.FilesBasesIds),
@@ -114,15 +135,29 @@ func (t CronJobs) UpdateScoped(id string, par datatype.ReqParam_CreateCronJobs) 
 		CronExpression: par.CronExpression,
 		Status:         true,
 	}
-	err := db.Transaction(func(tx *gorm.DB) error {
-		if err := cronJobsModels.Update(tx, &cronJobsModels,
-			[]string{"filesBases_id", "scope_mode", "config_json_data", "jobs_type", "cron_expression"}); err != nil {
+	err = db.Transaction(func(tx *gorm.DB) error {
+		if old.JobsType != par.JobsType && (old.JobsType == datatype.E_cronJobsType_AutoAppend || par.JobsType == datatype.E_cronJobsType_AutoAppend) {
+			return errors.New("请单独创建自动追加任务，不能与其他任务类型互换")
+		}
+		fields := []string{"filesBases_id", "scope_mode", "config_json_data", "jobs_type", "cron_expression"}
+		if par.JobsType == datatype.E_cronJobsType_AutoAppend {
+			previous, previousErr := parseAppend(old.ConfigJsonData)
+			next, _ := parseAppend(par.ConfigJsonData)
+			// 历史结果仅属于原来的文件库和扫描目录，暂停或调整周期时仍可查看。
+			if previousErr != nil || old.FilesBasesId != cronJobsModels.FilesBasesId || !slices.Equal(previous.Paths, next.Paths) {
+				fields = append(fields, "last_exec_at", "last_exec_summary", "last_exec_status", "last_exec_error")
+			}
+		}
+		if err := cronJobsModels.Update(tx, &cronJobsModels, fields); err != nil {
 			return err
 		}
 		return (models.CronJobsFilesBases{}).Replace(tx, id, par.FilesBasesIds)
 	})
 	if err != nil {
 		return nil, err
+	}
+	if old.JobsType == datatype.E_cronJobsType_AutoAppend && (old.FilesBasesId != cronJobsModels.FilesBasesId || old.ConfigJsonData != par.ConfigJsonData || old.CronExpression != par.CronExpression) {
+		stopAppend(id)
 	}
 	RestartCronjob()
 	return t.InfoByID_DB(db, id)
@@ -176,10 +211,13 @@ func firstString(values []string) string {
 }
 
 func (CronJobs) Delete(id string) error {
+	cronEdits.Lock()
+	defer cronEdits.Unlock()
 	err := models.CronJobs{}.DeleteById(core.DBS(), id)
 	if err != nil {
 		return err
 	}
+	stopAppend(id)
 	RestartCronjob()
 	return nil
 }

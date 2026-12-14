@@ -10,6 +10,8 @@
 
 ## Design
 
+- [自动追加导入](design/automatic-append.md)：目录范围、文件稳定观察、剧集追加、任务调度与验收。
+
 - [云播外挂字幕方案](design/cloud-play-subtitles.md)：首版已实现，待实机验收，复用分集字幕接口，兼容原始流和 M3U8。
 
 - [用户、角色、访客与 TVBox 访问控制](design/user-access.md)：默认兼容模式、角色授权、数据保留、密码恢复及独立订阅。

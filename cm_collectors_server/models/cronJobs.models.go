@@ -7,20 +7,21 @@ import (
 )
 
 type CronJobs struct {
-	ID             string                  `json:"id" gorm:"primaryKey;type:char(20);"`
-	FilesBasesId   string                  `json:"filesBases_id" gorm:"column:filesBases_id;type:char(20);"`
-	FilesBases     FilesBases              `json:"filesBases" gorm:"foreignKey:FilesBasesId;references:ID;"`
-	FilesBasesList []FilesBases            `json:"filesBasesList" gorm:"many2many:cron_jobs_files_bases;joinForeignKey:CronJobsID;joinReferences:FilesBasesID"`
-	ScopeMode      string                  `json:"scopeMode" gorm:"column:scope_mode;type:varchar(20);default:selected"`
-	ConfigJsonData string                  `json:"configJsonData" gorm:"column:config_json_data;type:text;"`
-	JobsType       datatype.E_cronJobsType `json:"jobs_type" gorm:"type:varchar(100);"`
-	CronExpression string                  `json:"cron_expression" gorm:"type:varchar(100);"`
-	CreatedAt      *datatype.CustomTime    `json:"created_at" gorm:"column:created_at;type:datetime"`
-	LastExecAt     *datatype.CustomTime    `json:"last_exec_at" gorm:"column:last_exec_at;type:datetime"`
-	LastExecError  string                  `json:"last_exec_error" gorm:"type:varchar(255);"`
-	LastExecStatus bool                    `json:"last_exec_status" gorm:"type:tinyint(1);"`
-	Status         bool                    `json:"status" gorm:"type:tinyint(1);"`
-	Running        bool                    `json:"running" gorm:"-"`
+	ID              string                  `json:"id" gorm:"primaryKey;type:char(20);"`
+	FilesBasesId    string                  `json:"filesBases_id" gorm:"column:filesBases_id;type:char(20);"`
+	FilesBases      FilesBases              `json:"filesBases" gorm:"foreignKey:FilesBasesId;references:ID;"`
+	FilesBasesList  []FilesBases            `json:"filesBasesList" gorm:"many2many:cron_jobs_files_bases;joinForeignKey:CronJobsID;joinReferences:FilesBasesID"`
+	ScopeMode       string                  `json:"scopeMode" gorm:"column:scope_mode;type:varchar(20);default:selected"`
+	ConfigJsonData  string                  `json:"configJsonData" gorm:"column:config_json_data;type:text;"`
+	JobsType        datatype.E_cronJobsType `json:"jobs_type" gorm:"type:varchar(100);"`
+	CronExpression  string                  `json:"cron_expression" gorm:"type:varchar(100);"`
+	CreatedAt       *datatype.CustomTime    `json:"created_at" gorm:"column:created_at;type:datetime"`
+	LastExecAt      *datatype.CustomTime    `json:"last_exec_at" gorm:"column:last_exec_at;type:datetime"`
+	LastExecSummary string                  `json:"last_exec_summary" gorm:"column:last_exec_summary;type:text"`
+	LastExecError   string                  `json:"last_exec_error" gorm:"type:varchar(255);"`
+	LastExecStatus  bool                    `json:"last_exec_status" gorm:"type:tinyint(1);"`
+	Status          bool                    `json:"status" gorm:"type:tinyint(1);"`
+	Running         bool                    `json:"running" gorm:"-"`
 }
 
 func (CronJobs) TableName() string {
@@ -66,11 +67,7 @@ func (t CronJobs) Info(db *gorm.DB, id string) (*CronJobs, error) {
 }
 
 func (CronJobs) Update(db *gorm.DB, cronJobs *CronJobs, fields []string) error {
-	result := db.Model(&cronJobs).Select(fields).Updates(cronJobs)
-	if result.RowsAffected == 0 {
-		return nil
-	}
-	return result.Error
+	return db.Model(cronJobs).Select(fields).Updates(cronJobs).Error
 }
 func (CronJobs) Create(db *gorm.DB, cronJobs *CronJobs) error {
 	return db.Create(&cronJobs).Error
