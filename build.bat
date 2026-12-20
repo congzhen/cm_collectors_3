@@ -109,6 +109,7 @@ if "%INPUT%"=="" (
 
 
 :START_BUILD
+set "BUILD_EXIT_CODE=1"
 :: 输出变量状态，便于调试
 echo.
 echo [调试] 当前变量状态：
@@ -235,6 +236,8 @@ REM --- 其他子项目构建 ---
 
 REM 选项 6: Wails
 if "!BUILD_WAILS!"=="1" (
+    set GOOS=windows
+    set GOARCH=amd64
     echo [Wails] 构建中...
     pushd "!ROOT_DIR!\cm_collectors_wails"
     wails build -devtools -o ../../../build/cm_collectors_wails.exe || (echo [错误] Wails 构建失败 & popd & goto END)
@@ -245,6 +248,8 @@ if "!BUILD_WAILS!"=="1" (
 
 REM 选项 7: Windows Launcher
 if "!BUILD_LAUNCHER!"=="1" (
+    set GOOS=windows
+    set GOARCH=amd64
     echo [启动器] 构建中...
     pushd "!ROOT_DIR!\cm_collectors_windows_launcher"
     go build -ldflags -H=windowsgui -o "!BUILD_DIR!\CM_launcher.exe" . || (echo [错误] 启动器构建失败 & popd & goto END)
@@ -356,17 +361,20 @@ if "!COPY_SCRAPER_ASSETS!"=="1" (
     )
 )
 
-:: END 标签前 clear 屏并 pause，确保用户能看到所有输出
+set "BUILD_EXIT_CODE=0"
 :END
 echo.
-echo ========== 构建流程结束，按任意键退出 ==========
-echo.
 echo ========================================
-echo 所有构建任务已完成！
+if "!BUILD_EXIT_CODE!"=="0" (
+    echo 所有构建任务已完成！
+) else (
+    echo [错误] 构建失败，已停止后续任务。
+)
 echo ========================================
 echo.
 echo 请按任意键退出...
 pause >nul
+exit /b !BUILD_EXIT_CODE!
 
 REM 辅助函数：复制 Server 通用资源
 :CopyServerAssets

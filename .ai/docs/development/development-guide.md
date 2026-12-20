@@ -12,6 +12,17 @@
 - Electron 壳：Electron `26`，electron-builder `24`。
 - README 中写明前端需要 Node.js >= 16.x、Yarn >= 1.22.x；后端需要 Go >= 1.23.x，默认数据库为 SQLite3。
 
+### Go 1.27.3 构建 Wails
+
+若 `build.bat` 选项 6 报 `package "context" without types`，用 `go version -m (Get-Command wails.exe).Source` 检查 CLI 依赖。本机实测 Wails CLI v2.11.0 自带的 `golang.org/x/tools v0.30.0` 会报错，仅重编译同版本 CLI 仍会失败。可在空的临时目录中用 PowerShell 构建兼容版，将输出目录加入当前终端 PATH，再回仓库根目录运行构建。无需修改客户端 go.mod。
+
+```powershell
+go mod init local/cm-wails-cli
+go mod edit "-require=github.com/wailsapp/wails/v2@v2.11.0" "-require=golang.org/x/tools@v0.53.0"
+go build -mod=mod -o wails.exe github.com/wailsapp/wails/v2/cmd/wails
+$env:Path = "$PWD;$env:Path"
+```
+
 ## 常用命令
 
 开发运行：
