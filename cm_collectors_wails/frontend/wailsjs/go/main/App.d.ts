@@ -9,6 +9,8 @@ export function OpenDevToolsShortcut():Promise<void>;
 
 export function OpenDirectoryDialog(arg1:string):Promise<string>;
 
+export function OpenImageDialog():Promise<string>;
+
 export function OpenMultipleFilesDialog(arg1:string,arg2:string,arg3:string):Promise<Array<string>>;
 
 export function RequestServerShutdown():Promise<boolean>;

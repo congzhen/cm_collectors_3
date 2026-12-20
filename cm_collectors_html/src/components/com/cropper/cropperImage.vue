@@ -9,7 +9,7 @@
     </div>
     <div class="cropperImageMainTool">
       <el-button-group size="small">
-        <div class="selectButton">
+        <div class="selectButton" @click.capture="pickImage" @keydown.capture="pickImage">
           <el-upload v-if="showBtn('selectPicture')" action="/" @change="uploadChange" :auto-upload="false"
             :show-file-list="false">
             <el-button class="selectPictureBtn" type="success">
@@ -47,6 +47,7 @@ import 'vue-cropper/dist/index.css'
 import { VueCropper } from "./vue-cropper-wrapper.ts";
 import { nextTick, ref, reactive } from 'vue'
 import type { UploadFile } from 'element-plus'
+import { nativeImagePicker } from '../imagePicker'
 // eslint-disable-next-line no-undef
 const props = defineProps({
   cropWidth: {
@@ -113,6 +114,7 @@ const setRawFile = (rawFile: File) => {
 const setImage = (image: string) => {
   option.img = image;
 }
+const pickImage = nativeImagePicker(setImage)
 const setMode = (_mode: string) => {
   if (option.mode != _mode) {
     option.mode = _mode;

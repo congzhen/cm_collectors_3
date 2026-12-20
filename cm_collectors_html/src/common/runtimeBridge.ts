@@ -44,6 +44,12 @@ declare global {
 }
 
 
+let supportsImageDialog = false;
+
+export function hasNativeImageDialog() {
+  return supportsImageDialog;
+}
+
 export async function runRuntimeBridge(): Promise<boolean> {
   // 先检测环境是否支持
   const isNative = await isNativeAppEnvironment();
@@ -96,6 +102,8 @@ function checkHostAvailability(): Promise<boolean> {
         (event.data as { source: unknown }).source === 'host-main-window' &&
         (event.data as { requestId?: string }).requestId === requestId
       ) {
+        supportsImageDialog = event.source === window.parent &&
+          'imageDialog' in event.data && event.data.imageDialog === true;
         cleanup();
         resolve(true);
       }

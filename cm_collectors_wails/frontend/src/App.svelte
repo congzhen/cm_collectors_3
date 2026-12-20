@@ -10,7 +10,7 @@
     Quit,
     WindowIsMaximised,
   } from "../wailsjs/runtime";
-  import { GetURL, OpenDevToolsShortcut, OpenDirectoryDialog, OpenMultipleFilesDialog, RequestServerShutdown } from "../wailsjs/go/main/App";
+  import { GetURL, OpenDevToolsShortcut, OpenDirectoryDialog, OpenImageDialog, OpenMultipleFilesDialog, RequestServerShutdown } from "../wailsjs/go/main/App";
 
   let isMaximised = false;
   let isFullscreen = false;
@@ -230,10 +230,13 @@
                 requestId,
                 success: true,
                 result: true,
+                imageDialog: true,
               },
               { targetOrigin: allowedOrigin },
             );
             return; // 握手请求直接返回，不进入后续通用响应逻辑
+          } else if (action === "wails.dialog.openImage") {
+            result = await OpenImageDialog();
           } else if (action === "wails.dialog.openMultipleFiles") {
             console.log("[Host] Opening multiple files dialog...");
             
@@ -300,7 +303,7 @@
               source: "host-main-window",
               requestId,
               success: false,
-              error: error.message || "Internal Host Error",
+              error: error.message || String(error),
             },
             { targetOrigin: allowedOrigin },
           );

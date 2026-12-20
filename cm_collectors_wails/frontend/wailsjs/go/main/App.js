@@ -18,6 +18,10 @@ export function OpenDirectoryDialog(arg1) {
   return window['go']['main']['App']['OpenDirectoryDialog'](arg1);
 }
 
+export function OpenImageDialog() {
+  return window['go']['main']['App']['OpenImageDialog']();
+}
+
 export function OpenMultipleFilesDialog(arg1, arg2, arg3) {
   return window['go']['main']['App']['OpenMultipleFilesDialog'](arg1, arg2, arg3);
 }

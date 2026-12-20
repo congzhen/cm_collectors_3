@@ -1,6 +1,7 @@
 <template>
   <div class="set-image" :style="{ width: props.width, height: props.height }">
-    <el-upload action="/" :on-change="handleUploadPhotos" :show-file-list="false" :auto-upload="false" drag>
+    <el-upload action="/" :on-change="handleUploadPhotos" :show-file-list="false" :auto-upload="false" drag
+      @click.capture="pickImage" @keydown.capture="pickImage">
       <div class="photo">
         <el-image :src="image_C">
           <template #error>
@@ -17,6 +18,7 @@
 <script lang="ts" setup>
 import comCropperDialog from '@/components/com/cropper/cropperDialog.vue';
 import type { UploadFile } from 'element-plus';
+import { nativeImagePicker } from '../imagePicker';
 import { ref, computed, onMounted, onUnmounted } from 'vue';
 
 const props = defineProps({
@@ -57,10 +59,12 @@ const init = () => {
   imageBase64.value = '';
 }
 
+const selectImage = (image: File | string) => {
+  openCropper(image, '50%', props.cropperWidth, props.cropperHeight, props.cropperWidth, props.cropperHeight)
+}
+const pickImage = nativeImagePicker(selectImage)
 const handleUploadPhotos = (_uploadFile: UploadFile) => {
-  if (_uploadFile.raw) {
-    openCropper(_uploadFile.raw, '50%', props.cropperWidth, props.cropperHeight, props.cropperWidth, props.cropperHeight)
-  }
+  if (_uploadFile.raw) selectImage(_uploadFile.raw)
 }
 
 const openCropper = (image: File | string | undefined = undefined, mode = '100%', _cropWidth: number | undefined = undefined, _cropHeight: number | undefined = undefined, maxCropWidth: number | undefined, maxCropHeight: number | undefined, fitImageToCrop = false) => {
