@@ -5,12 +5,15 @@ general:
     language: zhCn
     notAllowServerOpenFile: false
     allowAppCloseServer: false
-    theme: default
-    homeMode: studio
+    theme: bright
+    homeMode: classic
     appearanceStyle: modern
     detailsDialogStyle: modern
     headerStyle: modern
     closeMobileDisplay: false
+    largeMobilePlayer: desktop
+    largeMobileShortSide: 768
+    largeMobileLongSide: 1024
     closePlayCloud: false
     closePlayCloudDialog: false
     playCloudMode: m3u8

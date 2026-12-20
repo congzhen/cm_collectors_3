@@ -17,6 +17,37 @@
         </div>
       </el-timeline-item>
       -->
+      <el-timeline-item timestamp="2026/12/20" placement="top">
+        <h4 class="release-version">版本: v 3.5.0</h4>
+        <div class="release-section">
+          <h5 class="section-title">新特性</h5>
+          <p class="release-entry">新增「用户与访问权限」，管理员可按角色分配文件库，也可为访客开放指定文件库的只读访问</p>
+          <p class="release-entry">用户系统默认关闭，升级后仍可按原方式使用。首次启用时，已有播放历史和搜索收藏归入初始管理员账号</p>
+          <p class="release-entry">各账号独立保存播放历史、播放进度和搜索收藏，支持跨设备续播和个人主题设置</p>
+          <p class="release-entry">TVBox 支持独立订阅授权，可按订阅指定可访问的文件库</p>
+          <p class="release-entry">桌面端支持按演员或标签分类浏览，分类结果跟随当前筛选条件，返回时保留原来的分页位置</p>
+          <p class="release-entry">桌面端可在文件库显示设置中开启快捷评星，管理员可在封面或表格中点击、拖动或清除星级</p>
+          <p class="release-entry">管理员可为每个文件库设置定时追加导入，指定扫描目录、执行周期和每轮上限，自动跳过仍在写入的文件</p>
+          <p class="release-entry">管理员可为资源关联组自定义名称，跨页浏览时更容易识别同一组资源</p>
+          <p class="release-entry">云播优先加载同名外挂字幕，其次查找中文字幕。字幕缺失或加载失败时仍可继续播放</p>
+        </div>
+        <div class="release-section">
+          <h5 class="section-title optimization">优化</h5>
+          <p class="release-entry">分类卡片支持单独设置排序、展示数量、封面和展开样式，可从底栏快速返回资源列表</p>
+          <p class="release-entry">批量导入时减少重复的视频探测，降低大图处理的内存占用，并区分入库失败和导入成功后的警告</p>
+          <p class="release-entry">统一资源编辑弹窗和设置页面的布局，优化封面预览缓存，清理数据前增加二次确认</p>
+          <p class="release-entry">TVBox 订阅地址使用本机地址时，提示改用其他设备可访问的局域网地址</p>
+        </div>
+        <div class="release-section">
+          <h5 class="section-title bug-fix">BUG修复</h5>
+          <p class="release-entry">修复 Windows 桌面客户端编辑封面时，选择本地图片可能导致窗口退出的问题</p>
+          <p class="release-entry">修复批量导入时可能重复创建资源或误更新其他文件库资源的问题</p>
+          <p class="release-entry">修复切换文件库后仍显示上一个库的内容，以及批量删除提示不准确的问题</p>
+          <p class="release-entry">修复单资源合集封面留黑或重复显示、展开预览比例异常及叠牌出现多余滚动条的问题</p>
+          <p class="release-entry">修复部分旧版手机浏览器不显示短视频缩略图栏的问题</p>
+          <p class="release-entry">从本版起，在线更新会跳过内容未变化的文件，减少 Windows 下因文件被占用导致的升级失败</p>
+        </div>
+      </el-timeline-item>
       <el-timeline-item timestamp="2026/11/1" placement="top">
         <h4 class="release-version">版本: v 3.4.0</h4>
         <div class="release-section">
